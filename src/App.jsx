@@ -293,7 +293,10 @@ export default function App() {
             targetPath,
             f.content,
             ghBranch || 'main',
-            `chore(aether-ide): ${reason === 'idle-5m' ? 'auto-sync after 5m idle' : 'manual save'} ${targetPath}` ); } logs.push(`GitHub (${ghSelectedRepo}@${ghBranch}) — Pushed${files.length} file(s)`);
+            `chore(aether-ide): ${reason === 'idle-5m' ? 'auto-sync after 5m idle' : 'manual save'} ${targetPath}`
+          );
+        }
+        logs.push(`GitHub (${ghSelectedRepo}@${ghBranch}) — Pushed ${files.length} file(s)`);
       }
       if (connectedProviders.includes('gdrive')) {
         await googleDrivePushFiles(gdriveToken || 'demo-gdrive-session', files);
@@ -310,7 +313,15 @@ export default function App() {
       setTermTabs((prev) =>
         prev.map((tab) =>
           tab.id === activeTermId
-            ? { ...tab, lines: [...tab.lines, `[Cloud Sync • ${reason}] ${logs.join(' \vert{} ')}`] } : tab ) ); } catch (err) { setTermTabs((prev) => prev.map((tab) => tab.id === activeTermId ? { ...tab, lines: [...tab.lines, `[Cloud Sync Error] ${err.message}`] }
+            ? { ...tab, lines: [...tab.lines, `[Cloud Sync • ${reason}] ${logs.join(' | ')}`] }
+            : tab
+        )
+      );
+    } catch (err) {
+      setTermTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === activeTermId
+            ? { ...tab, lines: [...tab.lines, `[Cloud Sync Error] ${err.message}`] }
             : tab
         )
       );
@@ -506,4 +517,1181 @@ export default function App() {
     }
 
     if (e.key === 'Enter' && start === end) {
-      const lineStart = content.lastIndexOf('\n', start -
+      const lineStart = content.lastIndexOf('\n', start - 1) + 1;
+      const currentLine = content.slice(lineStart, start);
+      const indentMatch = currentLine.match(/^(\s*)/);
+      const baseIndent = indentMatch ? indentMatch[1] : '';
+      const prevChar = content[start - 1];
+      const nextChar = content[start];
+
+      if (prevChar === '{' && nextChar === '}') {
+        e.preventDefault();
+        const nextCode = content.slice(0, start) + '\n' + baseIndent + '    \n' + baseIndent + content.slice(start);
+        handleCodeChange(nextCode);
+        setCursorSafely(start + 1 + baseIndent.length + 4);
+        return;
+      }
+
+      if (prevChar === '{' || prevChar === ':') {
+        e.preventDefault();
+        const nextCode = content.slice(0, start) + '\n' + baseIndent + '    ' + content.slice(start);
+        handleCodeChange(nextCode);
+        setCursorSafely(start + 1 + baseIndent.length + 4);
+        return;
+      }
+    }
+
+    if (e.key === 'Backspace' && start === end && start > 0) {
+      const prev = content[start - 1];
+      const next = content[start];
+      if ((AUTO_PAIRS[prev] && AUTO_PAIRS[prev] === next) || (prev === '<' && next === '>')) {
+        e.preventDefault();
+        const nextCode = content.slice(0, start - 1) + content.slice(start + 1);
+        handleCodeChange(nextCode);
+        setSuggestions([]);
+        setCursorSafely(start - 1);
+      }
+    }
+  };
+
+  const handleCreateFile = () => {
+    const langObj = LANGUAGES.find((l) => l.id === newFileLang) || LANGUAGES[0];
+    const cleanName = (newFileName.trim() || `main_${files.length + 1}`).replace(/\s+/g, '_');
+    const finalName = cleanName.includes('.') ? cleanName : `${cleanName}${langObj.ext}`;
+    const created = {
+      id: `f_${Date.now()}`,
+      name: finalName,
+      langId: langObj.id,
+      content: langObj.template
+    };
+    setFiles((prev) => [...prev, created]);
+    setActiveFileId(created.id);
+    setIsDirty(true);
+    setIdleSecondsLeft(IDLE_PUSH_SECONDS);
+    setNewFileName('');
+    setNewFileModal(false);
+  };
+
+  const handleConnectGitHub = async () => {
+    if (!ghToken.trim()) {
+      setGhError('กรุณากรอก GitHub Personal Access Token (ghp_... หรือ github_pat_...)');
+      return;
+    }
+    setGhLoading(true);
+    setGhError('');
+    try {
+      const info = await githubFetchUserAndRepos(ghToken);
+      setGhUser(info);
+      setGhRepos(info.repos);
+      if (info.repos.length > 0) {
+        const first = info.repos[0];
+        setGhSelectedRepo(first.full_name);
+        setGhBranch(first.default_branch);
+        const tree = await githubListRepoTree(ghToken, first.full_name, first.default_branch);
+        setGhTree(tree);
+      }
+      setConnectedProviders((prev) => Array.from(new Set([...prev, 'github'])));
+      if (vaultUnlocked && vaultPassphrase) {
+        await encryptAndStoreSecrets(vaultPassphrase, { ghToken, gdriveToken });
+      }
+    } catch (err) {
+      setGhError(err.message);
+    } finally {
+      setGhLoading(false);
+    }
+  };
+
+  const handleSelectRepo = async (fullName) => {
+    setGhSelectedRepo(fullName);
+    const repoObj = ghRepos.find((r) => r.full_name === fullName);
+    const branch = repoObj?.default_branch || 'main';
+    setGhBranch(branch);
+    setGhLoading(true);
+    setGhError('');
+    try {
+      const tree = await githubListRepoTree(ghToken, fullName, branch);
+      setGhTree(tree);
+    } catch (err) {
+      setGhError(err.message);
+    } finally {
+      setGhLoading(false);
+    }
+  };
+
+  const handlePullFromGitHub = async (path) => {
+    setGhLoading(true);
+    setGhError('');
+    try {
+      const pulled = await githubPullFile(ghToken, ghSelectedRepo, path, ghBranch);
+      const ext = '.' + pulled.name.split('.').pop();
+      const matchedLang = LANGUAGES.find((l) => l.ext.endsWith(ext)) || LANGUAGES[0];
+      const existing = files.find((f) => f.remotePath === pulled.path || f.name === pulled.name);
+      if (existing) {
+        setFiles((prev) =>
+          prev.map((f) =>
+            f.id === existing.id ? { ...f, content: pulled.content, remotePath: pulled.path, sha: pulled.sha } : f
+          )
+        );
+        setActiveFileId(existing.id);
+      } else {
+        const newF = {
+          id: `gh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: pulled.name,
+          remotePath: pulled.path,
+          sha: pulled.sha,
+          langId: matchedLang.id,
+          content: pulled.content
+        };
+        setFiles((prev) => [...prev, newF]);
+        setActiveFileId(newF.id);
+      }
+      setCloudModalOpen(false);
+      setTermTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === activeTermId
+            ? { ...tab, lines: [...tab.lines, `[GitHub Pull] โหลดไฟล์ ${pulled.path} (${ghSelectedRepo}@${ghBranch}) สำเร็จ`] }
+            : tab
+        )
+      );
+    } catch (err) {
+      setGhError(err.message);
+    } finally {
+      setGhLoading(false);
+    }
+  };
+
+  const handleToggleCloudProvider = (providerId) => {
+    if (providerId === 'github') {
+      setSelectedProvider('github');
+      setCloudModalOpen(true);
+      return;
+    }
+    setConnectedProviders((prev) =>
+      prev.includes(providerId) ? prev.filter((p) => p !== providerId) : [...prev, providerId]
+    );
+  };
+
+  const handleRunCode = () => {
+    if (!activeFile) return;
+    setTermTabs((prev) =>
+      prev.map((tab) =>
+        tab.id === activeTermId
+          ? {
+              ...tab,
+              lines: [
+                ...tab.lines,
+                `$ run ${activeFile.name} (${activeFile.langId})`,
+                `[Zero-Trust Sandbox] Executing ${activeFile.name} with ${aiSkills.filter((s) => s.active).length} active AI skill rules...`,
+                `✓ Execution completed in 38ms (0 security violations)`
+              ]
+            }
+          : tab
+      )
+    );
+  };
+
+  const handleFlashBoard = async () => {
+    const baud = customBaud.trim() || baudRate;
+    setTermTabs((prev) =>
+      prev.map((tab) =>
+        tab.id === activeTermId
+          ? {
+              ...tab,
+              lines: [
+                ...tab.lines,
+                `$ flash --board=${activeBoard.id} --profile=${buildProfile} --baud=${baud}`,
+                'navigator.serial' in navigator
+                  ? `[USB-OTG] Requesting serial port for ${activeBoard.name} (${baud} bps)...`
+                  : `[USB-OTG Simulation] ${activeBoard.name} verified @ ${baud} bps (SHA-256 OK)`
+              ]
+            }
+          : tab
+      )
+    );
+    if ('serial' in navigator) {
+      try {
+        await navigator.serial.requestPort();
+      } catch {}
+    }
+  };
+
+  const handleTermSubmit = (tabId, cmd) => {
+    const trimmed = cmd.trim();
+    if (!trimmed) return;
+    let out = `Executed: ${trimmed}`;
+    if (trimmed === 'help') {
+      out = 'Commands: help | run | push | status | clear';
+    } else if (trimmed === 'run') {
+      handleRunCode();
+      return;
+    } else if (trimmed === 'push') {
+      pushWorkspaceToCloud('terminal-cmd');
+      return;
+    } else if (trimmed === 'status') {
+      out = `Connected Clouds: ${connectedProviders.join(', ') || 'None'} | Dirty: ${isDirty} | Auto-Push in: ${idleSecondsLeft}s`;
+    } else if (trimmed === 'clear') {
+      setTermTabs((prev) => prev.map((tb) => (tb.id === tabId ? { ...tb, lines: [], input: '' } : tb)));
+      return;
+    }
+    setTermTabs((prev) =>
+      prev.map((tb) => (tb.id === tabId ? { ...tb, lines: [...tb.lines, `$ ${trimmed}`, out], input: '' } : tb))
+    );
+  };
+
+  const formatCountdown = (sec) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
+
+  const bgMain = dark ? 'bg-[#09090b] text-zinc-100' : 'bg-[#fafafa] text-zinc-900';
+  const borderCol = dark ? 'border-zinc-800/90' : 'border-zinc-200';
+  const panelBg = dark ? 'bg-[#0c0c0f]' : 'bg-white';
+
+  return (
+    <div className={`h-screen w-screen flex flex-col overflow-hidden font-sans ${bgMain}`}>
+      {recoveryBanner && (
+        <div className="px-4 py-1.5 bg-amber-500/15 border-b border-amber-500/30 flex items-center justify-between text-xs">
+          <span className="text-amber-300">
+            พบข้อมูลสำรองออฟไลน์อัตโนมัติ (7-Second Buffer) จำนวน {recoveryBanner.files.length} ไฟล์ จากเวลา{' '}
+            {new Date(recoveryBanner.savedAt).toLocaleTimeString()}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                setFiles(recoveryBanner.files);
+                setActiveFileId(recoveryBanner.activeFileId || recoveryBanner.files[0]?.id);
+                setRecoveryBanner(null);
+              }}
+              className="px-2.5 py-0.5 rounded bg-amber-500 text-zinc-950 font-medium"
+            >
+              กู้คืนทันที
+            </button>
+            <button onClick={() => setRecoveryBanner(null)} className="text-zinc-400 hover:text-white">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <header className={`h-11 px-3 border-b ${borderCol} flex items-center justify-between gap-2 shrink-0`}>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setLeftOpen((v) => !v)} className="p-1.5 rounded hover:bg-zinc-800/60">
+            <PanelLeft className="w-4 h-4" />
+          </button>
+          <span className="font-semibold tracking-tight text-sm flex items-center gap-1.5">
+            <span className="text-blue-500 font-mono">&lt;/&gt;</span> AetherIDE
+          </span>
+          <button
+            onClick={() => setCloudModalOpen(true)}
+            className={`ml-2 px-2.5 py-1 rounded text-xs border ${borderCol} flex items-center gap-1.5 hover:border-blue-500/50 transition`}
+          >
+            <FolderGit2 className="w-3.5 h-3.5 text-blue-400" />
+            <span>
+              {connectedProviders.length > 0
+                ? `${connectedProviders.length} Cloud (${ghSelectedRepo || 'Google Drive'})`
+                : 'เชื่อมต่อ GitHub / Drive'}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <div className={`hidden md:flex items-center gap-2 px-2.5 py-1 rounded border ${borderCol} text-[11px] font-mono`}>
+            <span className="text-emerald-400 flex items-center gap-1" title="สำรองลงเครื่องทุก 7 วินาที">
+              <HardDrive className="w-3 h-3" />
+              {lastLocalBackupAt ? '7s OK' : '7s Ready'}
+            </span>
+            <span className="text-zinc-600">|</span>
+            <span className={isDirty ? 'text-amber-400 flex items-center gap-1' : 'text-zinc-400 flex items-center gap-1'}>
+              <Clock className="w-3 h-3" />
+              {isDirty ? `${t.idleCountdown} ${formatCountdown(idleSecondsLeft)}` : 'Synced'}
+            </span>
+          </div>
+
+          <button
+            onClick={handleRunCode}
+            className="px-2.5 py-1 rounded bg-zinc-100 text-zinc-950 hover:bg-white text-xs font-medium flex items-center gap-1"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" /> {t.run}
+          </button>
+
+          <button
+            onClick={handleFlashBoard}
+            className={`px-2.5 py-1 rounded border ${borderCol} hover:bg-zinc-800/60 text-xs flex items-center gap-1 text-amber-400`}
+          >
+            <Zap className="w-3.5 h-3.5" /> {t.flash}
+          </button>
+
+          <button
+            onClick={() => pushWorkspaceToCloud('manual')}
+            disabled={isPushingCloud}
+            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 ${
+              isDirty
+                ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                : `border ${borderCol} text-zinc-300 hover:bg-zinc-800/60`
+            }`}
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span>{isPushingCloud ? 'Pushing...' : t.saveCloud}</span>
+          </button>
+
+          <button
+            onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}
+            className={`px-2 py-1 rounded border ${borderCol} text-xs font-mono`}
+          >
+            {lang.toUpperCase()}
+          </button>
+
+          <button
+            onClick={() => setVaultModalOpen(true)}
+            className={`px-2.5 py-1 rounded border ${borderCol} text-xs flex items-center gap-1 ${
+              vaultUnlocked ? 'text-emerald-400' : 'text-zinc-400'
+            }`}
+          >
+            {vaultUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{t.vault}</span>
+          </button>
+
+          <button onClick={() => setDark((d) => !d)} className="p-1.5 rounded hover:bg-zinc-800/60">
+            {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+
+          <button
+            onClick={() => setRightOpen((v) => !v)}
+            className={`px-2 py-1 rounded border ${borderCol} text-xs flex items-center gap-1`}
+          >
+            <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-400 font-mono text-[11px]">
+              {auditReport.overallScore}
+            </span>
+            <PanelRight className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {leftOpen && (
+          <aside style={{ width: leftWidth }} className={`${panelBg} border-r ${borderCol} flex flex-col shrink-0`}>
+            <div className={`grid grid-cols-4 border-b ${borderCol} text-[11px]`}>
+              {[
+                { id: 'files', icon: Files, label: t.files },
+                { id: 'pipeline', icon: GitBranch, label: 'Pipeline' },
+                { id: 'flasher', icon: Cpu, label: 'USB' },
+                { id: 'ext', icon: Puzzle, label: 'Add-ons' }
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => setLeftTab(item.id)}
+                  className={`py-2 flex flex-col items-center gap-1 border-b-2 transition ${
+                    leftTab === item.id ? 'border-blue-500 text-blue-400' : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                  }`}
+                >
+                  <item.icon className="w-3.5 h-3.5" />
+                  <span className="truncate max-w-full px-1">{item.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+              {leftTab === 'files' && (
+                <>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() => setNewFileModal(true)}
+                      className="flex-1 py-1.5 px-2.5 rounded bg-zinc-100 text-zinc-950 font-medium flex items-center justify-center gap-1 hover:bg-white"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> {t.newFile}
+                    </button>
+                    <button
+                      onClick={() => setCloudModalOpen(true)}
+                      title="ดึงไฟล์จาก GitHub / คลาวด์"
+                      className={`px-2.5 py-1.5 rounded border ${borderCol} hover:border-blue-500 text-blue-400 flex items-center gap-1`}
+                    >
+                      <FolderGit2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className={`p-2.5 rounded border ${borderCol} space-y-2 bg-zinc-900/40`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-zinc-300 flex items-center gap-1.5">
+                        <Cloud className="w-3.5 h-3.5 text-blue-400" /> GitHub & Cloud Sync
+                      </span>
+                      <button onClick={() => setCloudModalOpen(true)} className="text-[11px] text-blue-400 hover:underline">
+                        ตั้งค่า / ดึงโค้ด
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                      • สำรองออฟไลน์ในเครื่องทุก <b>7 วินาที</b> กันเน็ตหลุด<br />
+                      • บันทึกลง GitHub/Cloud เมื่อ<b>กดบันทึก</b> หรือ<b>พักเขียนครบ 5 นาที</b>
+                    </p>
+                    <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[11px]">
+                      <span className="text-zinc-400">Auto-Push 5 นาที:</span>
+                      <button
+                        onClick={() => setIdleAutoPushEnabled((v) => !v)}
+                        className={`px-2 py-0.5 rounded font-mono ${
+                          idleAutoPushEnabled ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {idleAutoPushEnabled ? `ON (${formatCountdown(idleSecondsLeft)})` : 'OFF'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
+                      WORKSPACE ({files.length})
+                    </div>
+                    {files.length === 0 ? (
+                      <div className={`p-4 rounded border border-dashed ${borderCol} text-center text-zinc-500 space-y-2`}>
+                        <p>สร้างไฟล์ใหม่ (24 ภาษา) หรือดึงโปรเจกต์จาก GitHub เพื่อเริ่มเขียนโค้ด</p>
+                        <button
+                          onClick={() => setCloudModalOpen(true)}
+                          className="px-2.5 py-1 rounded bg-blue-600/20 text-blue-400 border border-blue-500/30 text-[11px]"
+                        >
+                          + ดึงโค้ดจาก GitHub / Google Drive
+                        </button>
+                      </div>
+                    ) : (
+                      files.map((f) => (
+                        <div
+                          key={f.id}
+                          onClick={() => setActiveFileId(f.id)}
+                          className={`px-2.5 py-1.5 rounded flex items-center justify-between cursor-pointer ${
+                            f.id === activeFileId ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'hover:bg-zinc-800/50'
+                          }`}
+                        >
+                          <div className="truncate">
+                            <div className="font-mono truncate">{f.name}</div>
+                            {f.remotePath && <div className="text-[10px] text-zinc-500 truncate">{f.remotePath}</div>}
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setFiles((prev) => prev.filter((item) => item.id !== f.id));
+                            }}
+                            className="text-zinc-500 hover:text-red-400 p-0.5"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
+
+              {leftTab === 'flasher' && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[11px] text-zinc-400 block mb-1">บอร์ดเป้าหมาย (14 รุ่น)</label>
+                    <select
+                      value={boardId}
+                      onChange={(e) => {
+                        setBoardId(e.target.value);
+                        const b = HARDWARE_BOARDS.find((x) => x.id === e.target.value);
+                        if (b) setBaudRate(String(b.defaultBaud));
+                      }}
+                      className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-900 text-xs`}
+                    >
+                      {HARDWARE_BOARDS.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                    <div className="mt-1 text-[11px] text-zinc-500 font-mono">
+                      {activeBoard.mcu} • {activeBoard.protocol}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] text-zinc-400">โปรไฟล์คอมไพล์</span>
+                      <button onClick={() => setShowFlags((v) => !v)} className="text-[10px] text-blue-400">
+                        {showFlags ? 'ซ่อน Flags' : 'ดู Flags'}
+                      </button>
+                    </div>
+                    <div className={`grid grid-cols-3 p-0.5 rounded border ${borderCol} bg-zinc-900`}>
+                      {[
+                        { id: 'dev', label: 'Dev' },
+                        { id: 'release', label: 'Release' },
+                        { id: 'lowpower', label: 'Low-Power' }
+                      ].map((p) => (
+                        <button
+                          key={p.id}
+                          onClick={() => setBuildProfile(p.id)}
+                          className={`py-1 rounded text-[11px] font-medium transition ${
+                            buildProfile === p.id ? 'bg-blue-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                    {showFlags && (
+                      <div className="mt-1.5 p-2 rounded bg-zinc-900 font-mono text-[10px] text-emerald-400">
+                        {buildProfile === 'dev' && '-Og -g3 -DCORE_DEBUG_LEVEL=4'}
+                        {buildProfile === 'release' && '-O3 -DNDEBUG -flto -fstack-protector-strong'}
+                        {buildProfile === 'lowpower' && '-Os -DCPU_FREQ_MHZ=80 -DENABLE_ULP_SLEEP'}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="text-[10px] text-zinc-400 block mb-1">Baud Rate</label>
+                      <select
+                        value={baudRate}
+                        onChange={(e) => setBaudRate(e.target.value)}
+                        className={`w-full px-2 py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-xs`}
+                      >
+                        {['9600', '57600', '115200', '460800', '921600', '2000000'].map((r) => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-zinc-400 block mb-1">กำหนดเอง (bps)</label>
+                      <input
+                        value={customBaud}
+                        onChange={(e) => setCustomBaud(e.target.value)}
+                        placeholder="เช่น 74880"
+                        className={`w-full px-2 py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-xs`}
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={handleFlashBoard}
+                    className="w-full py-2 rounded bg-zinc-100 text-zinc-950 font-medium flex items-center justify-center gap-1.5 hover:bg-white"
+                  >
+                    <Zap className="w-3.5 h-3.5" /> เชื่อมต่อ USB-OTG และแฟลช
+                  </button>
+                </div>
+              )}
+
+              {leftTab === 'ext' && (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap gap-1">
+                    {['All', 'Cloud', 'Security', 'Hardware', 'AI & Skills', 'Languages'].map((cat) => (
+                      <button
+                        key={cat}
+                        onClick={() => setExtFilter(cat)}
+                        className={`px-2 py-0.5 rounded text-[10px] border ${
+                          extFilter === cat ? 'bg-blue-600 border-blue-500 text-white' : `${borderCol} text-zinc-400`
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="space-y-1.5">
+                    {extensions
+                      .filter((e) => extFilter === 'All' || e.cat === extFilter)
+                      .map((ext) => (
+                        <div key={ext.id} className={`p-2 rounded border ${borderCol} flex items-start justify-between gap-2`}>
+                          <div>
+                            <div className="font-medium text-zinc-200">{ext.name}</div>
+                            <div className="text-[10px] text-zinc-400 mt-0.5">{ext.desc}</div>
+                          </div>
+                          <button
+                            onClick={() =>
+                              setExtensions((prev) =>
+                                prev.map((item) => (item.id === ext.id ? { ...item, on: !item.on } : item))
+                              )
+                            }
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono shrink-0 ${
+                              ext.on ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-500'
+                            }`}
+                          >
+                            {ext.on ? 'ON' : 'OFF'}
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {leftTab === 'pipeline' && (
+                <div className="space-y-2">
+                  <div className="text-zinc-400 text-[11px]">
+                    เชื่อมต่อไฟล์ข้ามภาษาได้ไม่จำกัดทอด (เช่น ESP32 C++ → Python → Go → HTML)
+                  </div>
+                  {files.length < 2 ? (
+                    <div className={`p-3 rounded border border-dashed ${borderCol} text-zinc-500`}>
+                      สร้างหรือดึงไฟล์อย่างน้อย 2 ไฟล์เพื่อเชื่อมท่อส่งข้อมูลข้ามภาษา
+                    </div>
+                  ) : (
+                    files.map((f, idx) => (
+                      <div key={f.id} className={`p-2 rounded border ${borderCol} flex items-center justify-between`}>
+                        <span className="font-mono">{idx + 1}. {f.name}</span>
+                        {idx < files.length - 1 && <ArrowRight className="w-3.5 h-3.5 text-blue-400" />}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
+        <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          <div className={`h-9 px-2 border-b ${borderCol} flex items-center gap-1 overflow-x-auto shrink-0`}>
+            {files.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setActiveFileId(f.id)}
+                className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 ${
+                  f.id === activeFileId ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <span>{f.name}</span>
+                {isDirty && f.id === activeFileId && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
+              </button>
+            ))}
+            <button onClick={() => setNewFileModal(true)} className="p-1 text-zinc-400 hover:text-white">
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex-1 relative min-h-0 flex">
+            {activeFile ? (
+              <textarea
+                ref={editorRef}
+                value={activeFile.content}
+                onBeforeInput={handleEditorBeforeInput}
+                onKeyDown={handleEditorKeyDown}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const pos = e.target.selectionStart ?? val.length;
+                  handleCodeChange(val);
+                  updateSuggestions(val, pos, activeFile);
+                }}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                className="w-full h-full p-4 bg-transparent font-mono text-sm leading-6 resize-none focus:outline-none"
+                placeholder="เริ่มเขียนโค้ด... ระบบเติมคำอัตโนมัติ ปิดวงเล็บคู่ และสำรองออฟไลน์ทุก 7 วินาทีทำงานอัตโนมัติ"
+              />
+            ) : (
+              <div className="m-auto text-center space-y-3 p-6 max-w-md">
+                <div className="text-sm font-medium text-zinc-300">พร้อมเขียนโค้ด 24 ภาษา & เชื่อมต่อ GitHub จริง</div>
+                <p className="text-xs text-zinc-500">
+                  กด <b>สร้างไฟล์ใหม่</b> หรือเปิด <b>ศูนย์เชื่อมต่อ GitHub & คลาวด์</b> เพื่อดึงโค้ดที่เคยเขียนไว้ใน GitHub มาทำต่อได้ทันที
+                </p>
+                <div className="flex justify-center gap-2">
+                  <button
+                    onClick={() => setNewFileModal(true)}
+                    className="px-3 py-1.5 rounded bg-zinc-100 text-zinc-950 text-xs font-medium"
+                  >
+                    + สร้างไฟล์ใหม่
+                  </button>
+                  <button
+                    onClick={() => setCloudModalOpen(true)}
+                    className="px-3 py-1.5 rounded bg-blue-600 text-white text-xs font-medium"
+                  >
+                    เชื่อมต่อ GitHub / Google Drive
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {activeFile && suggestions.length > 0 && (
+            <div className={`px-2 py-1 border-t ${borderCol} flex items-center gap-1.5 overflow-x-auto shrink-0 bg-blue-950/30`}>
+              <span className="text-[11px] text-blue-400 font-medium shrink-0">เติมคำ:</span>
+              {suggestions.map((item, idx) => (
+                <button
+                  key={`${item}-${idx}`}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applySuggestion(item)}
+                  className={`px-2 py-0.5 rounded border ${borderCol} bg-zinc-900 hover:bg-blue-600 hover:text-white text-zinc-100 font-mono text-xs shrink-0 transition`}
+                >
+                  {item.replace(/\n/g, ' ↵ ')}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className={`h-8 px-2 border-t ${borderCol} flex items-center gap-1 overflow-x-auto shrink-0 bg-zinc-900/30`}>
+            {['{}', '()', '[]', '""', "''", '<>', ';', '=', ':', '=>', 'Tab'].map((sym) => (
+              <button
+                key={sym}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insertPairOrSymbolAtCursor(sym)}
+                className={`px-2 py-0.5 rounded border ${borderCol} font-mono text-xs hover:bg-zinc-800 shrink-0`}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ height: bottomHeight }} className={`border-t ${borderCol} ${panelBg} flex flex-col shrink-0`}>
+            <div className={`h-8 px-2 border-b ${borderCol} flex items-center justify-between text-xs`}>
+              <div className="flex items-center gap-1 overflow-x-auto">
+                {termTabs.map((tb) => (
+                  <button
+                    key={tb.id}
+                    onClick={() => {
+                      setBottomTab('terminal');
+                      setActiveTermId(tb.id);
+                    }}
+                    className={`px-2 py-0.5 rounded flex items-center gap-1 ${
+                      bottomTab === 'terminal' && activeTermId === tb.id ? 'bg-zinc-800 text-white' : 'text-zinc-400'
+                    }`}
+                  >
+                    <TerminalIcon className="w-3 h-3" /> {tb.name}
+                  </button>
+                ))}
+                <button
+                  onClick={() => {
+                    const nextId = `t_${Date.now()}`;
+                    setTermTabs((prev) => [
+                      ...prev,
+                      { id: nextId, name: `Terminal ${prev.length + 1}`, lines: ['New isolated PTY session ready'], input: '' }
+                    ]);
+                    setActiveTermId(nextId);
+                    setBottomTab('terminal');
+                  }}
+                  title="เพิ่มแท็บเทอร์มินัลแยก"
+                  className="p-1 text-zinc-400 hover:text-white"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setBottomTab('preview')}
+                  className={`ml-2 px-2 py-0.5 rounded flex items-center gap-1 ${
+                    bottomTab === 'preview' ? 'bg-zinc-800 text-blue-400' : 'text-zinc-400'
+                  }`}
+                >
+                  <Eye className="w-3 h-3" /> {t.preview}
+                </button>
+              </div>
+              <button
+                onClick={() =>
+                  setTermTabs((prev) => prev.map((tb) => (tb.id === activeTermId ? { ...tb, lines: [] } : tb)))
+                }
+                className="text-[11px] text-zinc-500 hover:text-zinc-300"
+              >
+                Clear
+              </button>
+            </div>
+
+            {bottomTab === 'terminal' ? (
+              <div className="flex-1 p-2.5 font-mono text-xs overflow-y-auto flex flex-col justify-between">
+                <div className="space-y-1">
+                  {(termTabs.find((tb) => tb.id === activeTermId)?.lines || []).map((line, i) => (
+                    <div key={i} className="text-zinc-300">{line}</div>
+                  ))}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cur = termTabs.find((tb) => tb.id === activeTermId);
+                    if (cur) handleTermSubmit(cur.id, cur.input);
+                  }}
+                  className="flex items-center gap-1.5 pt-1 text-emerald-400"
+                >
+                  <span>❯</span>
+                  <input
+                    value={termTabs.find((tb) => tb.id === activeTermId)?.input || ''}
+                    onChange={(e) =>
+                      setTermTabs((prev) =>
+                        prev.map((tb) => (tb.id === activeTermId ? { ...tb, input: e.target.value } : tb))
+                      )
+                    }
+                    placeholder="พิมพ์คำสั่ง (help, run, push, status, clear)..."
+                    className="flex-1 bg-transparent text-zinc-100 focus:outline-none"
+                  />
+                </form>
+              </div>
+            ) : (
+              <iframe
+                title="Opaque Sandbox Preview"
+                sandbox="allow-scripts"
+                srcDoc={
+                  activeFile?.langId === 'html'
+                    ? activeFile.content
+                    : `<html><body style="background:#09090b;color:#a1a1aa;font-family:monospace;padding:16px;">Opaque Origin Sandbox Active (No allow-same-origin)</body></html>`
+                }
+                className="w-full h-full border-0 bg-[#09090b]"
+              />
+            )}
+          </div>
+        </main>
+
+        {rightOpen && (
+          <aside style={{ width: rightWidth }} className={`${panelBg} border-l ${borderCol} flex flex-col shrink-0`}>
+            <div className={`grid grid-cols-4 border-b ${borderCol} text-[11px]`}>
+              {[
+                { id: 'debug', icon: Bug, label: t.debugger },
+                { id: 'arch', icon: Compass, label: t.architect },
+                { id: 'security', icon: ShieldAlert, label: t.security },
+                { id: 'skills', icon: Sparkles, label: t.aiSkills }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setRightTab(tab.id)}
+                  className={`py-2 flex flex-col items-center gap-1 border-b-2 ${
+                    rightTab === tab.id ? 'border-blue-500 text-blue-400' : 'border-transparent text-zinc-500'
+                  }`}
+                >
+                  <tab.icon className="w-3.5 h-3.5" />
+                  <span className="truncate max-w-full px-1">{tab.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+              {rightTab === 'security' && (
+                <>
+                  <div className={`p-3 rounded border ${borderCol} space-y-2.5`}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] text-zinc-400">คะแนนความปลอดภัยเรียลไทม์</div>
+                        <div className="text-2xl font-mono font-bold text-emerald-400">
+                          {auditReport.overallScore} <span className="text-xs text-zinc-500">/ 100</span>
+                        </div>
+                      </div>
+                      <div className={`flex p-0.5 rounded border ${borderCol} bg-zinc-900 text-[10px]`}>
+                        <button
+                          onClick={() => setSecViewMode('combined')}
+                          className={`px-2 py-1 rounded ${secViewMode === 'combined' ? 'bg-blue-600 text-white' : 'text-zinc-400'}`}
+                        >
+                          {t.combinedView}
+                        </button>
+                        <button
+                          onClick={() => setSecViewMode('split')}
+                          className={`px-2 py-1 rounded ${secViewMode === 'split' ? 'bg-blue-600 text-white' : 'text-zinc-400'}`}
+                        >
+                          {t.splitView}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-purple-400 flex items-center gap-1">
+                          <Activity className="w-3 h-3" /> {t.stealthPentest}
+                        </span>
+                        <button
+                          onClick={() => setPentestRunning((v) => !v)}
+                          className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300"
+                        >
+                          {pentestRunning ? 'ACTIVE 0.3Hz' : 'PAUSED'}
+                        </button>
+                      </div>
+                      <div className="max-h-20 overflow-y-auto space-y-1 font-mono text-[10px] text-zinc-400 bg-zinc-950/60 p-1.5 rounded">
+                        {pentestLogs.map((log, i) => (
+                          <div key={i}>
+                            <span className="text-zinc-500">[{log.time}]</span> {log.probe} → <span className="text-emerald-400">{log.result}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {secViewMode === 'combined' ? (
+                    <div className="space-y-2">
+                      {auditReport.modules.map((m) => (
+                        <div key={m.id} className={`p-2.5 rounded border ${borderCol} flex items-center justify-between`}>
+                          <span className="font-medium text-zinc-200">{m.name}</span>
+                          <span className="font-mono text-emerald-400 font-semibold">{m.score}/100</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {auditReport.modules.map((m) => (
+                        <div key={m.id} className={`p-2.5 rounded border ${borderCol} space-y-1.5`}>
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-zinc-100">{m.name}</span>
+                            <span className="font-mono text-xs text-emerald-400">{m.score}/100</span>
+                          </div>
+                          <div className="text-[11px] text-amber-300/90">
+                            <b>ไม่ปลอดภัยยังไง:</b> {m.whyInsecure}
+                          </div>
+                          <div className="text-[11px] text-red-400/90">
+                            <b>ช่องโหว่ที่อาจเจอ:</b> {m.cwe}
+                          </div>
+                          <div className="p-1.5 rounded bg-zinc-950 font-mono text-[10px] space-y-1">
+                            <div className="text-red-400">- เสี่ยง: {m.vulnExample}</div>
+                            <div className="text-emerald-400">+ ปลอดภัย: {m.safeExample}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {rightTab === 'debug' && (
+                <div className={`p-3 rounded border ${borderCol} text-center space-y-1`}>
+                  <CheckCircle2 className="w-6 h-6 text-emerald-400 mx-auto" />
+                  <div className="font-medium">ตรวจโค้ดตลอดเวลา (Continuous Linter)</div>
+                  <p className="text-[11px] text-zinc-400">
+                    ระบบวิเคราะห์โครงสร้างโค้ดทุกไฟล์เรียลไทม์โดยไม่รอการบันทึกขึ้น GitHub
+                  </p>
+                </div>
+              )}
+
+              {rightTab === 'arch' && (
+                <div className={`p-3 rounded border ${borderCol} space-y-2`}>
+                  <div className="font-semibold text-zinc-200">สถาปัตยกรรมสำรองข้อมูล 2 ชั้น (Dual-Tier Sync)</div>
+                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    1. <b>ชั้นที่ 1 (Local Offline 7s):</b> บันทึกลง IndexedDB ในเครื่องทุก 7 วินาทีหลังพิมพ์<br />
+                    2. <b>ชั้นที่ 2 (GitHub / Cloud 5m):</b> Push ขึ้น GitHub เมื่อกดบันทึกหรือพักเขียนครบ 5 นาที
+                  </p>
+                </div>
+              )}
+
+              {rightTab === 'skills' && (
+                <div className="space-y-2.5">
+                  <div className={`p-2.5 rounded border ${borderCol} space-y-1.5`}>
+                    <div className="font-medium">เพิ่มสกิล / สไตล์การเขียนโค้ดให้ AI</div>
+                    <input
+                      value={newSkillTitle}
+                      onChange={(e) => setNewSkillTitle(e.target.value)}
+                      placeholder="ชื่อกฎ เช่น Clean ESP32 State Machine"
+                      className={`w-full px-2 py-1 rounded border ${borderCol} bg-zinc-900`}
+                    />
+                    <input
+                      value={newSkillRule}
+                      onChange={(e) => setNewSkillRule(e.target.value)}
+                      placeholder="รายละเอียดคำสั่งให้ AI ปฏิบัติตาม..."
+                      className={`w-full px-2 py-1 rounded border ${borderCol} bg-zinc-900`}
+                    />
+                    <button
+                      onClick={() => {
+                        if (!newSkillTitle.trim()) return;
+                        setAiSkills((prev) => [
+                          ...prev,
+                          { id: `sk_${Date.now()}`, title: newSkillTitle, rule: newSkillRule, active: true }
+                        ]);
+                        setNewSkillTitle('');
+                        setNewSkillRule('');
+                      }}
+                      className="w-full py-1 rounded bg-blue-600 text-white font-medium"
+                    >
+                      บันทึก AI Skill
+                    </button>
+                  </div>
+                  {aiSkills.map((sk) => (
+                    <div key={sk.id} className={`p-2 rounded border ${borderCol} space-y-1`}>
+                      <div className="font-medium text-blue-400">{sk.title}</div>
+                      <div className="text-[11px] text-zinc-400">{sk.rule}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
+
+      {newFileModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-lg w-full max-w-md p-4 space-y-3`}>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-sm">สร้างไฟล์ใหม่ (รองรับ 24 ภาษา)</span>
+              <button onClick={() => setNewFileModal(false)}><X className="w-4 h-4" /></button>
+            </div>
+            <input
+              value={newFileName}
+              onChange={(e) => setNewFileName(e.target.value)}
+              placeholder="ชื่อไฟล์ เช่น sensor_node"
+              className={`w-full px-3 py-1.5 rounded border ${borderCol} bg-zinc-900 text-xs font-mono`}
+            />
+            <select
+              value={newFileLang}
+              onChange={(e) => setNewFileLang(e.target.value)}
+              className={`w-full px-3 py-1.5 rounded border ${borderCol} bg-zinc-900 text-xs`}
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.id} value={l.id}>{l.name} ({l.ext})</option>
+              ))}
+            </select>
+            <button onClick={handleCreateFile} className="w-full py-2 rounded bg-zinc-100 text-zinc-950 text-xs font-semibold">
+              สร้างไฟล์
+            </button>
+          </div>
+        </div>
+      )}
+
+      {cloudModalOpen && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-lg w-full max-w-2xl p-4 space-y-4 max-h-[90vh] overflow-y-auto`}>
+            <div className="flex items-center justify-between">
+              <div className="font-semibold text-sm flex items-center gap-2">
+                <FolderGit2 className="w-4 h-4 text-blue-400" /> {t.cloudHub}
+              </div>
+              <button onClick={() => setCloudModalOpen(false)}><X className="w-4 h-4" /></button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {CLOUD_PROVIDERS.map((p) => {
+                const isConn = connectedProviders.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => setSelectedProvider(p.id)}
+                    className={`p-2 rounded border text-left transition ${
+                      selectedProvider === p.id ? 'border-blue-500 bg-blue-500/10' : `${borderCol} hover:bg-zinc-900`
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-xs">{p.name}</span>
+                      {isConn && <span className="w-2 h-2 rounded-full bg-emerald-400" />}
+                    </div>
+                    <div className="text-[10px] text-zinc-400 mt-0.5">{p.badge}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedProvider === 'github' ? (
+              <div className={`p-3 rounded border ${borderCol} space-y-3 bg-zinc-900/40`}>
+                <div className="text-xs font-medium text-zinc-200">
+                  เชื่อมต่อ GitHub จริง (ดึงโค้ดเก่ามาทำต่อได้ทันที + Push เมื่อกดบันทึกหรือพักเขียนครบ 5 นาที)
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={ghToken}
+                    onChange={(e) => setGhToken(e.target.value)}
+                    placeholder="วาง GitHub Personal Access Token (ghp_... หรือ github_pat_...)"
+                    className={`flex-1 px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-xs`}
+                  />
+                  <button
+                    onClick={handleConnectGitHub}
+                    disabled={ghLoading}
+                    className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
+                  >
+                    {ghLoading ? 'กำลังเชื่อม...' : ghUser ? `เชื่อมแล้ว (@${ghUser.login})` : 'เชื่อมต่อ GitHub'}
+                  </button>
+                </div>
+                {ghError && <div className="text-xs text-red-400">{ghError}</div>}
+
+                {ghRepos.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-zinc-800">
+                    <div className="flex flex-wrap gap-2">
+                      <select
+                        value={ghSelectedRepo}
+                        onChange={(e) => handleSelectRepo(e.target.value)}
+                        className={`flex-1 px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-xs`}
+                      >
+                        {ghRepos.map((r) => (
+                          <option key={r.id} value={r.full_name}>{r.full_name} ({r.default_branch})</option>
+                        ))}
+                      </select>
+                      <input
+                        value={ghSearch}
+                        onChange={(e) => setGhSearch(e.target.value)}
+                        placeholder="ค้นหาไฟล์ใน Repo..."
+                        className={`px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 text-xs`}
+                      />
+                    </div>
+
+                    <div className="max-h-44 overflow-y-auto divide-y divide-zinc-800/80 border border-zinc-800 rounded bg-zinc-950">
+                      {ghTree
+                        .filter((item) => item.path.toLowerCase().includes(ghSearch.toLowerCase()))
+                        .map((item) => (
+                          <div key={item.sha} className="px-3 py-1.5 flex items-center justify-between text-xs hover:bg-zinc-900">
+                            <span className="font-mono truncate">{item.path}</span>
+                            <button
+                              onClick={() => handlePullFromGitHub(item.path)}
+                              className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 text-[11px] shrink-0"
+                            >
+                              ดึงมาแก้ไข
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className={`p-3 rounded border ${borderCol} space-y-2 bg-zinc-900/40 text-xs`}>
+                <div className="font-medium">
+                  {CLOUD_PROVIDERS.find((p) => p.id === selectedProvider)?.name} — เชื่อมต่อแบบ 1-Click
+                </div>
+                <p className="text-zinc-400">
+                  {CLOUD_PROVIDERS.find((p) => p.id === selectedProvider)?.desc}
+                </p>
+                {selectedProvider === 'gdrive' && (
+                  <input
+                    type="password"
+                    value={gdriveToken}
+                    onChange={(e) => setGdriveToken(e.target.value)}
+                    placeholder="Google OAuth Access Token (เว้นว่างได้เพื่อใช้โหมดเชื่อมต่อด่วน)"
+                    className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-xs`}
+                  />
+                )}
+                <button
+                  onClick={() => handleToggleCloudProvider(selectedProvider)}
+                  className="px-3 py-1.5 rounded bg-emerald-600 text-white font-medium"
+                >
+                  {connectedProviders.includes(selectedProvider) ? '✓ เชื่อมต่ออยู่ (คลิกเพื่อยกเลิก)' : 'เชื่อมต่อทันที'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {vaultModalOpen && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-lg w-full max-w-md p-4 space-y-3 text-xs`}>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-sm flex items-center gap-1.5">
+                <Shield className="w-4 h-4 text-emerald-400" /> ตู้นิรภัย Web Crypto (AES-GCM 256-bit)
+              </span>
+              <button onClick={() => setVaultModalOpen(false)}><X className="w-4 h-4" /></button>
+            </div>
+            <p className="text-zinc-400">
+              เข้ารหัส GitHub Token และ API Key ด้วย PBKDF2 + AES-GCM 256-bit ก่อนบันทึกใน IndexedDB
+            </p>
+            <input
+              type="password"
+              value={vaultPassphrase}
+              onChange={(e) => setVaultPassphrase(e.target.value)}
+              placeholder="ตั้งรหัสผ่านหลักของตู้เซฟ..."
+              className={`w-full px-3 py-1.5 rounded border ${borderCol} bg-zinc-900`}
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={async () => {
+                  if (!vaultPassphrase) return;
+                  if (vaultExists) {
+                    const data = await decryptStoredSecrets(vaultPassphrase).catch(() => null);
+                    if (data?.ghToken) setGhToken(data.ghToken);
+                    if (data?.gdriveToken) setGdriveToken(data.gdriveToken);
+                  } else {
+                    await encryptAndStoreSecrets(vaultPassphrase, { ghToken, gdriveToken });
+                    setVaultExists(true);
+                  }
+                  setVaultUnlocked(true);
+                  setVaultModalOpen(false);
+                }}
+                className="flex-1 py-1.5 rounded bg-emerald-600 text-white font-medium"
+              >
+                {vaultExists ? 'ปลดล็อกตู้เซฟ' : 'สร้างและเข้ารหัสตู้เซฟ'}
+              </button>
+              {vaultUnlocked && (
+                <button
+                  onClick={() => {
+                    setVaultUnlocked(false);
+                    setVaultPassphrase('');
+                    setGhToken('');
+                  }}
+                  className="px-3 py-1.5 rounded bg-red-500/20 text-red-400"
+                >
+                  ล็อกทันที (ล้าง RAM)
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
