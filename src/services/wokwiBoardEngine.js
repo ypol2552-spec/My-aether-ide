@@ -1,22 +1,17 @@
-// Wokwi-Style Visual PCB Engine, Wi-Fi/BLE Builder, Watchdog Crash Guard,
-// Function Outline Extractor, Real GitHub Pages Deploy & Encrypted 7s Buffer
+// Wokwi-Style Visual PCB Engine, Full-Pin ESP32-S3 Dev Module, Wi-Fi/BLE Builder,
+// Watchdog Crash Guard, Function Outline Extractor & Real GitHub Pages Deploy
 
 export const INTELLISENSE_CATALOG = {
   cpp: [
-    // BASIC
     { label: 'std::cout << "" << std::endl;', insert: 'std::cout << "" << std::endl;', kind: 'fn', level: 'BASIC', detail: 'แสดงข้อความออกหน้าจอ' },
     { label: 'std::cin >> ;', insert: 'std::cin >> ;', kind: 'fn', level: 'BASIC', detail: 'รับค่าจากคีย์บอร์ด' },
     { label: 'printf("\\n");', insert: 'printf("");', kind: 'fn', level: 'BASIC', detail: 'แสดงผลแบบจัดรูปแบบ' },
     { label: 'int  = 0;', insert: 'int  = 0;', kind: 'kw', level: 'BASIC', detail: 'ตัวแปรจำนวนเต็ม' },
     { label: 'float  = 0.0f;', insert: 'float  = 0.0f;', kind: 'kw', level: 'BASIC', detail: 'ตัวแปรทศนิยม' },
-    { label: 'std::string  = "";', insert: 'std::string  = "";', kind: 'stl', level: 'BASIC', detail: 'ตัวแปรข้อความ' },
     { label: 'bool  = true;', insert: 'bool  = true;', kind: 'kw', level: 'BASIC', detail: 'ค่าจริง/เท็จ' },
     { label: 'if () { ... }', insert: 'if () {\n    \n}', kind: 'snip', level: 'BASIC', detail: 'เงื่อนไข if' },
-    { label: 'if () { ... } else { ... }', insert: 'if () {\n    \n} else {\n    \n}', kind: 'snip', level: 'BASIC', detail: 'เงื่อนไข if-else' },
     { label: 'for (int i = 0; i < n; i++)', insert: 'for (int i = 0; i < n; i++) {\n    \n}', kind: 'snip', level: 'BASIC', detail: 'วนลูปตามจำนวนรอบ' },
     { label: 'while () { delay(10); }', insert: 'while () {\n    \n    delay(10);\n}', kind: 'snip', level: 'BASIC', detail: 'วนลูปปลอดภัยพร้อม delay' },
-    { label: 'return 0;', insert: 'return 0;', kind: 'kw', level: 'BASIC', detail: 'คืนค่าจบฟังก์ชัน' },
-    // MID (Hardware & Wi-Fi/BLE)
     { label: 'pinMode(, OUTPUT);', insert: 'pinMode(, OUTPUT);', kind: 'hw', level: 'MID', detail: 'ตั้งโหมดขา GPIO' },
     { label: 'digitalWrite(, HIGH);', insert: 'digitalWrite(, HIGH);', kind: 'hw', level: 'MID', detail: 'สั่งจ่ายไฟ HIGH/LOW' },
     { label: 'digitalRead()', insert: 'digitalRead()', kind: 'hw', level: 'MID', detail: 'อ่านค่าปุ่ม/ลอจิก' },
@@ -24,28 +19,17 @@ export const INTELLISENSE_CATALOG = {
     { label: 'Serial.begin(115200);', insert: 'Serial.begin(115200);', kind: 'hw', level: 'MID', detail: 'เปิดพอร์ต Serial' },
     { label: 'Serial.println();', insert: 'Serial.println();', kind: 'hw', level: 'MID', detail: 'ส่งข้อความขึ้นจอ' },
     { label: 'WiFi.begin(WIFI_SSID, WIFI_PASS);', insert: 'WiFi.begin(WIFI_SSID, WIFI_PASS);', kind: 'hw', level: 'MID', detail: 'เชื่อมต่อ Wi-Fi จากตู้เซฟ' },
-    { label: 'WiFi.status() == WL_CONNECTED', insert: 'WiFi.status() == WL_CONNECTED', kind: 'hw', level: 'MID', detail: 'เช็กสถานะต่อเน็ตสำเร็จ' },
-    { label: 'millis()', insert: 'millis()', kind: 'hw', level: 'MID', detail: 'นับเวลาทำงานแบบไม่บล็อก' },
+    { label: 'neopixelWrite(48, 0, 64, 255);', insert: 'neopixelWrite(48, 0, 64, 255);', kind: 'hw', level: 'MID', detail: 'สั่งไฟ RGB บนบอร์ด ESP32-S3 (GPIO 48)' },
     { label: 'delay(500);', insert: 'delay(500);', kind: 'hw', level: 'MID', detail: 'หน่วงเวลา (ป้องกัน Watchdog)' },
-    { label: 'std::vector<>', insert: 'std::vector<>', kind: 'stl', level: 'MID', detail: 'อาร์เรย์ยืดหยุ่น' },
-    // ADV
-    { label: 'class Name { public: ... };', insert: 'class  {\npublic:\n    \nprivate:\n    \n};', kind: 'snip', level: 'ADV', detail: 'สร้างคลาส OOP' },
-    { label: 'template <typename T>', insert: 'template <typename T>\nT (T a, T b) {\n    return a;\n}', kind: 'snip', level: 'ADV', detail: 'Generic Template' },
     { label: 'vTaskDelay(pdMS_TO_TICKS(10));', insert: 'vTaskDelay(pdMS_TO_TICKS(10));', kind: 'hw', level: 'ADV', detail: 'คืนเวลาให้ FreeRTOS Watchdog' }
   ],
   python: [
     { label: 'print()', insert: 'print()', kind: 'fn', level: 'BASIC', detail: 'แสดงข้อความออกหน้าจอ' },
-    { label: 'print(f"{}")', insert: 'print(f"")', kind: 'snip', level: 'BASIC', detail: 'แสดงข้อความแทรกตัวแปร' },
-    { label: 'input("")', insert: 'input("")', kind: 'fn', level: 'BASIC', detail: 'รับค่าจากผู้ใช้' },
     { label: 'if :', insert: 'if :\n    ', kind: 'snip', level: 'BASIC', detail: 'เงื่อนไข if' },
     { label: 'for i in range():', insert: 'for i in range():\n    ', kind: 'snip', level: 'BASIC', detail: 'วนลูป for' },
-    { label: 'while True:', insert: 'while True:\n    ', kind: 'snip', level: 'BASIC', detail: 'วนลูปต่อเนื่อง' },
-    { label: 'def ():', insert: 'def ():\n    ', kind: 'snip', level: 'BASIC', detail: 'สร้างฟังก์ชัน' },
-    { label: 'class Name:', insert: 'class :\n    def __init__(self):\n        ', kind: 'snip', level: 'MID', detail: 'สร้างคลาส OOP' },
-    { label: 'async def ():', insert: 'async def ():\n    await ', kind: 'snip', level: 'ADV', detail: 'ฟังก์ชัน Async' }
+    { label: 'def ():', insert: 'def ():\n    ', kind: 'snip', level: 'BASIC', detail: 'สร้างฟังก์ชัน' }
   ],
   micropython: [
-    { label: 'print()', insert: 'print()', kind: 'fn', level: 'BASIC', detail: 'แสดงค่าออก Serial REPL' },
     { label: 'from machine import Pin, ADC, PWM', insert: 'from machine import Pin, ADC, PWM', kind: 'hw', level: 'BASIC', detail: 'นำเข้าตัวคุมขาบอร์ด' },
     { label: 'import network', insert: 'import network', kind: 'hw', level: 'MID', detail: 'โมดูลเชื่อมต่อ Wi-Fi' },
     { label: 'led = Pin(2, Pin.OUT)', insert: 'led = Pin(2, Pin.OUT)', kind: 'hw', level: 'BASIC', detail: 'ตั้งขา GPIO Output' },
@@ -54,22 +38,13 @@ export const INTELLISENSE_CATALOG = {
   ],
   javascript: [
     { label: 'console.log()', insert: 'console.log();', kind: 'fn', level: 'BASIC', detail: 'แสดงค่าในคอนโซล' },
-    { label: 'const  = ', insert: 'const  = ', kind: 'kw', level: 'BASIC', detail: 'ประกาศค่าคงที่' },
-    { label: 'let  = ', insert: 'let  = ', kind: 'kw', level: 'BASIC', detail: 'ประกาศตัวแปร' },
-    { label: 'function () { ... }', insert: 'function () {\n  \n}', kind: 'snip', level: 'BASIC', detail: 'สร้างฟังก์ชัน' },
     { label: 'requestAnimationFrame(loop)', insert: 'function animate(t) {\n  requestAnimationFrame(animate);\n}\nrequestAnimationFrame(animate);', kind: 'snip', level: 'MID', detail: 'ลูปแอนิเมชัน 60 FPS ลื่นไหล' },
-    { label: 'const ctx = canvas.getContext("2d")', insert: 'const ctx = canvas.getContext("2d");', kind: 'fn', level: 'MID', detail: 'วาดกราฟิกและแอนิเมชันบน Canvas' },
-    { label: 'window.addEventListener("aether-board-data", ...)', insert: 'window.addEventListener("aether-board-data", (e) => {\n  console.log(e.detail);\n});', kind: 'hw', level: 'MID', detail: 'รับค่าสดจากบอร์ดจำลอง' },
-    { label: 'window.AetherBoard.setPin(2, 1)', insert: 'window.AetherBoard?.setPin(2, 1);', kind: 'hw', level: 'MID', detail: 'สั่งเปิด/ปิดขาบอร์ดจากเว็บ' },
-    { label: 'fetch("").then(r => r.json())', insert: 'const res = await fetch("");\nconst data = await res.json();', kind: 'snip', level: 'ADV', detail: 'ดึงข้อมูล API ออนไลน์จริง' }
+    { label: 'window.AetherBoard.setPin(2, 1)', insert: 'window.AetherBoard?.setPin(2, 1);', kind: 'hw', level: 'MID', detail: 'สั่งเปิด/ปิดขาบอร์ดจากเว็บ' }
   ],
   html: [
-    { label: '<!DOCTYPE html>', insert: '<!DOCTYPE html>\n<html lang="th">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Live Web App</title>\n  <link rel="stylesheet" href="style.css" />\n</head>\n<body>\n  \n  <script src="app.js"></script>\n</body>\n</html>', kind: 'snip', level: 'BASIC', detail: 'โครงสร้างเว็บเชื่อม CSS + JS' },
-    { label: '<canvas id="stage" width="360" height="240"></canvas>', insert: '<canvas id="stage" width="360" height="240"></canvas>', kind: 'snip', level: 'MID', detail: 'ผืนผ้าใบวาดแอนิเมชัน 60fps' },
-    { label: '<a href="about.html">ลิงก์ไปหน้าถัดไป</a>', insert: '<a href="about.html">ไปหน้าถัดไป</a>', kind: 'snip', level: 'BASIC', detail: 'ลิงก์เชื่อมหน้าเว็บ' }
+    { label: '<!DOCTYPE html>', insert: '<!DOCTYPE html>\n<html lang="th">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Live Web App</title>\n</head>\n<body>\n  \n</body>\n</html>', kind: 'snip', level: 'BASIC', detail: 'โครงสร้างเว็บ HTML5' }
   ],
   css: [
-    { label: '@keyframes pulse { ... }', insert: '@keyframes pulse {\n  0%, 100% { transform: scale(1); }\n  50% { transform: scale(1.08); }\n}', kind: 'snip', level: 'MID', detail: 'แอนิเมชัน CSS ลื่นไหล' },
     { label: 'display: flex;', insert: 'display: flex;\nalign-items: center;\njustify-content: center;', kind: 'snip', level: 'BASIC', detail: 'จัดกึ่งกลาง Flexbox' }
   ]
 };
@@ -77,14 +52,13 @@ export const INTELLISENSE_CATALOG = {
 export const PERIPHERAL_TYPES = [
   { id: 'led', name: 'หลอดไฟ LED', icon: '💡', mode: 'OUTPUT', defaultPin: 2, wireColor: '#f59e0b', unit: 'HIGH/LOW', desc: 'สว่างเมื่อขาส่งค่า HIGH' },
   { id: 'button', name: 'ปุ่มกด (Push Button)', icon: '🔘', mode: 'INPUT', defaultPin: 4, wireColor: '#38bdf8', unit: '0 / 1', desc: 'จำลองการกดปุ่มส่งสัญญาณเข้าขา' },
-  { id: 'pot', name: 'ตัวต้านทานปรับค่า (Pot)', icon: '🎛️', mode: 'ADC', defaultPin: 34, wireColor: '#a855f7', unit: '0–4095', desc: 'หมุนปรับค่าแอนะล็อกจำลองเซนเซอร์' },
+  { id: 'pot', name: 'ตัวต้านทานปรับค่า (Pot)', icon: '🎛️', mode: 'ADC', defaultPin: 1, wireColor: '#a855f7', unit: '0–4095', desc: 'หมุนปรับค่าแอนะล็อกจำลองเซนเซอร์' },
   { id: 'dht22', name: 'เซนเซอร์ DHT22 (Temp)', icon: '🌡️', mode: 'SENSOR', defaultPin: 15, wireColor: '#10b981', unit: '°C', desc: 'จำลองอุณหภูมิส่งเข้าบอร์ด' },
-  { id: 'oled', name: 'จอ OLED I2C (128x64)', icon: '🖥️', mode: 'I2C', defaultPin: 21, wireColor: '#06b6d4', unit: 'Text', desc: 'แสดงข้อความล่าสุดจากบอร์ด' },
+  { id: 'oled', name: 'จอ OLED I2C (128x64)', icon: '🖥️', mode: 'I2C', defaultPin: 8, wireColor: '#06b6d4', unit: 'Text', desc: 'แสดงข้อความล่าสุดจากบอร์ด' },
   { id: 'servo', name: 'เซอร์โวมอเตอร์ (Servo)', icon: '⚙️', mode: 'PWM', defaultPin: 18, wireColor: '#f97316', unit: '0–180°', desc: 'หมุนองศาตามสัญญาณ PWM' },
   { id: 'relay', name: 'โมดูลรีเลย์ (Relay 5V)', icon: '🔌', mode: 'OUTPUT', defaultPin: 5, wireColor: '#ef4444', unit: 'ON/OFF', desc: 'สวิตช์ตัดต่อไฟอุปกรณ์กำลังสูง' }
 ];
 
-// I1: Peripheral + Auto-Linked Web Generator Templates
 export const PERIPHERAL_WEB_TEMPLATES = [
   {
     id: 'peri-web-led-ctrl',
@@ -183,9 +157,9 @@ export const PERIPHERAL_WEB_TEMPLATES = [
 export const STARTER_KITS = [
   {
     id: 'esp32-led-btn',
-    title: 'ESP32-S3 + ปุ่มกดคุมไฟ LED (ภาพบอร์ดเสมือนจริง)',
-    desc: 'กดปุ่มจำลองบนบอร์ดเพื่อเปิด-ปิดหลอด LED พร้อมเส้นสายไฟโยงขา',
-    boardId: 'esp32s3',
+    title: 'ESP32-S3 Dev Module (44 ขา) + ปุ่มกดคุมไฟ LED',
+    desc: 'บอร์ด ESP32-S3 รุ่นหลักขาครบ กดปุ่มจำลองเพื่อเปิด-ปิดหลอด LED พร้อมเส้นสายไฟ',
+    boardId: 'esp32s3-devkitc1',
     wiring: [
       { id: 'w1', type: 'led', pin: 2, label: 'LED Status (GPIO 2)', value: 0 },
       { id: 'w2', type: 'button', pin: 4, label: 'User Button (GPIO 4)', value: 0 }
@@ -203,7 +177,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(LED_PIN, OUTPUT);
   pinMode(BTN_PIN, INPUT_PULLUP);
-  Serial.println("ESP32-S3 Visual PCB Ready!");
+  Serial.println("ESP32-S3 DevKitC-1 (44-Pin) Ready!");
 }
 
 void loop() {
@@ -224,7 +198,7 @@ void loop() {
     id: 'live-animation-chart-web',
     title: 'เว็บแอนิเมชัน 60FPS + กราฟข้อมูลสด (พร้อมออนไลน์จริง)',
     desc: 'ตัวอย่างแอนิเมชันความละเอียดสูงบน Canvas คู่กับกราฟข้อมูล กด Deploy ขึ้นเว็บจริงได้ทันที',
-    boardId: 'esp32s3',
+    boardId: 'esp32s3-devkitc1',
     wiring: [],
     files: [
       {
@@ -281,13 +255,11 @@ function render() {
   const cx = w / 2;
   const cy = h / 2;
 
-  // Core Sun
   ctx.beginPath();
   ctx.arc(cx, cy, 18, 0, Math.PI * 2);
   ctx.fillStyle = '#38bdf8';
   ctx.fill();
 
-  // Orbiting Nodes
   for (let i = 0; i < 3; i++) {
     const r = 42 + i * 24;
     const a = angle * (1 + i * 0.35) + i * 2;
@@ -314,18 +286,90 @@ render();`
   }
 ];
 
-// F1: Rich Board Hardware Profiles with Visual PCB Layout & Pin Coordinates
-export function getBoardHardwareProfile(boardId = 'esp32s3') {
+// F1: Full Board Hardware Profiles with Accurate PCB Layout & Multi-Pin Headers
+export function getBoardHardwareProfile(boardId = 'esp32s3-devkitc1') {
   const id = String(boardId).toLowerCase();
 
-  if (id.includes('uno')) {
+  // 1. Flagship ESP32-S3 Dev Module (DevKitC-1 N16R8 - 44 Pins / 28 Usable GPIOs)
+  if (id.includes('esp32s3') || id.includes('esp32-s3')) {
+    const isXiao = id.includes('xiao');
     return {
-      family: 'uno',
-      pcbTitle: 'ARDUINO UNO R3',
-      chipLabel: 'ATmega328P',
+      family: 'esp32s3',
+      pcbTitle: isXiao ? 'XIAO ESP32S3' : 'ESP32-S3 DEV MODULE (44-PIN)',
+      chipLabel: 'ESP32-S3-WROOM-1',
+      pcbColor: '#18181b',
+      dualUsb: !isXiao,
+      hasRgbLed: !isXiao,
+      flashKB: isXiao ? 8192 : 16384,
+      sramKB: isXiao ? 512 : 8192,
+      voltage: '3.3V Logic',
+      hasWifi: true,
+      hasBle: true,
+      supportedLanguages: [
+        { name: 'C++ (Arduino / ESP-IDF)', level: 'แนะนำอันดับ 1 (เร็วสูงสุด + USB OTG)', recommended: true },
+        { name: 'MicroPython (ESP32-S3)', level: 'แนะนำอันดับ 2 (เขียนง่าย จบไว)', recommended: true }
+      ],
+      bestLang: 'C++ (Arduino) และ MicroPython',
+      whyBest: 'รุ่นหลัก ESP32-S3-DevKitC-1 มีขา GPIO ให้ใช้งานจริงถึง 28 ขา พร้อม PSRAM 8MB, Wi-Fi, Bluetooth 5 LE และ USB-OTG ในตัว',
+      tradeoff: 'หลีกเลี่ยง GPIO 19/20 หากใช้งาน USB Native และห้ามใช้ขา Flash/PSRAM ภายใน (GPIO 26–32)',
+      pins: isXiao
+        ? [
+            { pin: 1, label: 'D0/GPIO1', role: 'ADC1 / Touch', side: 'left', idx: 0, safe: true },
+            { pin: 2, label: 'D1/GPIO2', role: 'ADC1 / LED', side: 'left', idx: 1, safe: true },
+            { pin: 3, label: 'D2/GPIO3', role: 'ADC1 / PWM', side: 'left', idx: 2, safe: true },
+            { pin: 4, label: 'D3/GPIO4', role: 'ADC1 / Touch', side: 'left', idx: 3, safe: true },
+            { pin: 5, label: 'D4/SDA', role: 'I2C SDA (GPIO5)', side: 'left', idx: 4, safe: true },
+            { pin: 6, label: 'D5/SCL', role: 'I2C SCL (GPIO6)', side: 'left', idx: 5, safe: true },
+            { pin: 43, label: 'D6/TX', role: 'UART TX (GPIO43)', side: 'right', idx: 0, safe: true },
+            { pin: 44, label: 'D7/RX', role: 'UART RX (GPIO44)', side: 'right', idx: 1, safe: true },
+            { pin: 7, label: 'D8/SCK', role: 'SPI SCK (GPIO7)', side: 'right', idx: 2, safe: true },
+            { pin: 8, label: 'D9/MISO', role: 'SPI MISO (GPIO8)', side: 'right', idx: 3, safe: true },
+            { pin: 9, label: 'D10/MOSI', role: 'SPI MOSI (GPIO9)', side: 'right', idx: 4, safe: true }
+          ]
+        : [
+            // Left Header (14 Pins)
+            { pin: 4, label: 'GPIO 4', role: 'ADC1 / Touch4', side: 'left', idx: 0, safe: true },
+            { pin: 5, label: 'GPIO 5', role: 'ADC1 / Touch5', side: 'left', idx: 1, safe: true },
+            { pin: 6, label: 'GPIO 6', role: 'ADC1 / Touch6', side: 'left', idx: 2, safe: true },
+            { pin: 7, label: 'GPIO 7', role: 'ADC1 / Touch7', side: 'left', idx: 3, safe: true },
+            { pin: 15, label: 'GPIO 15', role: 'ADC2 / DHT22', side: 'left', idx: 4, safe: true },
+            { pin: 16, label: 'GPIO 16', role: 'ADC2 / PWM', side: 'left', idx: 5, safe: true },
+            { pin: 17, label: 'GPIO 17', role: 'UART1 TX', side: 'left', idx: 6, safe: true },
+            { pin: 18, label: 'GPIO 18', role: 'Servo PWM', side: 'left', idx: 7, safe: true },
+            { pin: 8, label: 'GPIO 8', role: 'I2C SDA', side: 'left', idx: 8, safe: true },
+            { pin: 9, label: 'GPIO 9', role: 'I2C SCL', side: 'left', idx: 9, safe: true },
+            { pin: 10, label: 'GPIO 10', role: 'SPI CS', side: 'left', idx: 10, safe: true },
+            { pin: 11, label: 'GPIO 11', role: 'SPI MOSI', side: 'left', idx: 11, safe: true },
+            { pin: 12, label: 'GPIO 12', role: 'SPI SCK', side: 'left', idx: 12, safe: true },
+            { pin: 13, label: 'GPIO 13', role: 'SPI MISO', side: 'left', idx: 13, safe: true },
+            // Right Header (14 Pins)
+            { pin: 1, label: 'GPIO 1', role: 'ADC1_CH0', side: 'right', idx: 0, safe: true },
+            { pin: 2, label: 'GPIO 2', role: 'LED / ADC1', side: 'right', idx: 1, safe: true },
+            { pin: 42, label: 'GPIO 42', role: 'JTAG MTMS', side: 'right', idx: 2, safe: true },
+            { pin: 41, label: 'GPIO 41', role: 'JTAG MTDI', side: 'right', idx: 3, safe: true },
+            { pin: 40, label: 'GPIO 40', role: 'JTAG MTDO', side: 'right', idx: 4, safe: true },
+            { pin: 39, label: 'GPIO 39', role: 'JTAG MTCK', side: 'right', idx: 5, safe: true },
+            { pin: 38, label: 'GPIO 38', role: 'GPIO / PWM', side: 'right', idx: 6, safe: true },
+            { pin: 37, label: 'GPIO 37', role: 'GPIO / PWM', side: 'right', idx: 7, safe: true },
+            { pin: 36, label: 'GPIO 36', role: 'GPIO / PWM', side: 'right', idx: 8, safe: true },
+            { pin: 35, label: 'GPIO 35', role: 'GPIO / PWM', side: 'right', idx: 9, safe: true },
+            { pin: 48, label: 'GPIO 48', role: 'Onboard RGB LED', side: 'right', idx: 10, safe: true },
+            { pin: 47, label: 'GPIO 47', role: 'GPIO / PWM', side: 'right', idx: 11, safe: true },
+            { pin: 21, label: 'GPIO 21', role: 'GPIO Digital', side: 'right', idx: 12, safe: true },
+            { pin: 0, label: 'GPIO 0', role: 'BOOT Button', side: 'right', idx: 13, safe: false, warning: 'ปุ่ม BOOT Strapping: ห้ามดึงลง GND ตอนเปิดเครื่อง' }
+          ]
+    };
+  }
+
+  // 2. Arduino Mega 2560 (Expanded Multi-Pin Header)
+  if (id.includes('mega')) {
+    return {
+      family: 'mega',
+      pcbTitle: 'ARDUINO MEGA 2560',
+      chipLabel: 'ATmega2560',
       pcbColor: '#0f4c81',
-      flashKB: 32,
-      sramKB: 2,
+      flashKB: 256,
+      sramKB: 8,
       voltage: '5V Logic',
       hasWifi: false,
       hasBle: false,
@@ -334,103 +378,171 @@ export function getBoardHardwareProfile(boardId = 'esp32s3') {
         { name: 'Embedded C (AVR-GCC)', level: 'รองรับเต็มรูปแบบ', recommended: false }
       ],
       bestLang: 'C++ (Arduino)',
-      whyBest: 'RAM 2 KB ต้องการโค้ดคอมไพล์ขนาดเล็กและเร็ว C++ ของ Arduino ตอบโจทย์ที่สุด',
-      tradeoff: 'ไม่มี Wi-Fi/Bluetooth ในตัว และห้ามใช้ตัวแปรอาเรย์เกิน 2 KB',
+      whyBest: 'มีขา Digital ถึง 54 ขา, Analog 16 ช่อง และ Hardware Serial 4 พอร์ต เหมาะกับโปรเจกต์คุมมอเตอร์หรือเซนเซอร์จำนวนมาก',
+      tradeoff: 'ไม่มี Wi-Fi ในตัว และทำงานที่ระดับแรงดัน 5V',
       pins: [
-        { pin: 2, label: 'D2', role: 'GPIO / INT0', side: 'right', idx: 0, safe: true },
-        { pin: 3, label: 'D3~', role: 'GPIO / PWM', side: 'right', idx: 1, safe: true },
-        { pin: 4, label: 'D4', role: 'GPIO Digital', side: 'right', idx: 2, safe: true },
-        { pin: 5, label: 'D5~', role: 'GPIO / PWM', side: 'right', idx: 3, safe: true },
-        { pin: 9, label: 'D9~', role: 'Servo / PWM', side: 'right', idx: 4, safe: true },
-        { pin: 13, label: 'D13', role: 'Onboard LED', side: 'right', idx: 5, safe: true },
-        { pin: 14, label: 'A0', role: 'Analog In', side: 'left', idx: 0, safe: true },
-        { pin: 15, label: 'A1', role: 'Analog In', side: 'left', idx: 1, safe: true },
-        { pin: 18, label: 'A4', role: 'I2C SDA', side: 'left', idx: 2, safe: true },
-        { pin: 19, label: 'A5', role: 'I2C SCL', side: 'left', idx: 3, safe: true }
+        { pin: 2, label: 'D2 (PWM)', role: 'INT4 / PWM', side: 'right', idx: 0, safe: true },
+        { pin: 3, label: 'D3 (PWM)', role: 'INT5 / PWM', side: 'right', idx: 1, safe: true },
+        { pin: 4, label: 'D4 (PWM)', role: 'Digital / PWM', side: 'right', idx: 2, safe: true },
+        { pin: 5, label: 'D5 (PWM)', role: 'Digital / PWM', side: 'right', idx: 3, safe: true },
+        { pin: 9, label: 'D9 (PWM)', role: 'Servo / PWM', side: 'right', idx: 4, safe: true },
+        { pin: 13, label: 'D13 (LED)', role: 'Onboard LED', side: 'right', idx: 5, safe: true },
+        { pin: 18, label: 'D18 (TX1)', role: 'Serial1 TX', side: 'right', idx: 6, safe: true },
+        { pin: 19, label: 'D19 (RX1)', role: 'Serial1 RX', side: 'right', idx: 7, safe: true },
+        { pin: 20, label: 'D20 (SDA)', role: 'I2C SDA', side: 'right', idx: 8, safe: true },
+        { pin: 21, label: 'D21 (SCL)', role: 'I2C SCL', side: 'right', idx: 9, safe: true },
+        { pin: 54, label: 'A0', role: 'Analog In 0', side: 'left', idx: 0, safe: true },
+        { pin: 55, label: 'A1', role: 'Analog In 1', side: 'left', idx: 1, safe: true },
+        { pin: 56, label: 'A2', role: 'Analog In 2', side: 'left', idx: 2, safe: true },
+        { pin: 57, label: 'A3', role: 'Analog In 3', side: 'left', idx: 3, safe: true },
+        { pin: 58, label: 'A4', role: 'Analog In 4', side: 'left', idx: 4, safe: true },
+        { pin: 59, label: 'A5', role: 'Analog In 5', side: 'left', idx: 5, safe: true },
+        { pin: 50, label: 'D50 (MISO)', role: 'SPI MISO', side: 'left', idx: 6, safe: true },
+        { pin: 51, label: 'D51 (MOSI)', role: 'SPI MOSI', side: 'left', idx: 7, safe: true },
+        { pin: 52, label: 'D52 (SCK)', role: 'SPI SCK', side: 'left', idx: 8, safe: true },
+        { pin: 53, label: 'D53 (SS)', role: 'SPI CS', side: 'left', idx: 9, safe: true }
       ]
     };
   }
 
-  if (id.includes('nano')) {
+  // 3. Arduino Uno R3 / R4 WiFi / Nano
+  if (id.includes('uno') || id.includes('nano')) {
+    const isR4 = id.includes('r4');
+    const isNano = id.includes('nano');
     return {
-      family: 'nano',
-      pcbTitle: 'ARDUINO NANO',
-      chipLabel: 'ATmega328P',
-      pcbColor: '#1e3a8a',
-      flashKB: 32,
-      sramKB: 2,
+      family: isNano ? 'nano' : 'uno',
+      pcbTitle: isR4 ? 'ARDUINO UNO R4 WIFI' : isNano ? 'ARDUINO NANO' : 'ARDUINO UNO R3',
+      chipLabel: isR4 ? 'RA4M1 + ESP32-S3' : 'ATmega328P',
+      pcbColor: isNano ? '#1e3a8a' : '#0f4c81',
+      flashKB: isR4 ? 256 : 32,
+      sramKB: isR4 ? 32 : 2,
       voltage: '5V Logic',
-      hasWifi: false,
-      hasBle: false,
+      hasWifi: isR4,
+      hasBle: isR4,
       supportedLanguages: [
         { name: 'C++ (Arduino Framework)', level: 'แนะนำอันดับ 1', recommended: true },
         { name: 'Embedded C', level: 'รองรับเต็มรูปแบบ', recommended: false }
       ],
       bestLang: 'C++ (Arduino)',
-      whyBest: 'ขนาดกะทัดรัด เสียบลงโปรโตบอร์ดได้ทันที ใช้โค้ดชุดเดียวกับ Uno',
-      tradeoff: 'RAM 2 KB และต้องเลือก Bootloader ให้ตรงรุ่นเวลาอัปโหลด',
+      whyBest: isR4
+        ? 'Uno R4 WiFi อัปเกรดชิป 32-bit พร้อม Wi-Fi/BLE และ LED Matrix บนบอร์ด'
+        : 'คอมไพล์ขนาดเล็กและเสถียรสูง ใช้ไลบรารีมาตรฐาน Arduino ได้ทันที',
+      tradeoff: isR4 ? 'แรงดัน GPIO 5V (ระวังเมื่อต่อกับเซนเซอร์ 3.3V)' : 'RAM 2 KB และไม่มี Wi-Fi ในตัว',
       pins: [
-        { pin: 2, label: 'D2', role: 'GPIO Digital', side: 'right', idx: 0, safe: true },
+        { pin: 2, label: 'D2', role: 'GPIO / INT0', side: 'right', idx: 0, safe: true },
         { pin: 3, label: 'D3~', role: 'GPIO / PWM', side: 'right', idx: 1, safe: true },
         { pin: 4, label: 'D4', role: 'GPIO Digital', side: 'right', idx: 2, safe: true },
         { pin: 5, label: 'D5~', role: 'GPIO / PWM', side: 'right', idx: 3, safe: true },
-        { pin: 13, label: 'D13', role: 'Onboard LED', side: 'right', idx: 4, safe: true },
-        { pin: 14, label: 'A0', role: 'ADC In', side: 'left', idx: 0, safe: true },
-        { pin: 18, label: 'A4', role: 'I2C SDA', side: 'left', idx: 1, safe: true },
-        { pin: 19, label: 'A5', role: 'I2C SCL', side: 'left', idx: 2, safe: true }
+        { pin: 6, label: 'D6~', role: 'GPIO / PWM', side: 'right', idx: 4, safe: true },
+        { pin: 9, label: 'D9~', role: 'Servo / PWM', side: 'right', idx: 5, safe: true },
+        { pin: 10, label: 'D10~', role: 'SPI CS / PWM', side: 'right', idx: 6, safe: true },
+        { pin: 13, label: 'D13', role: 'Onboard LED', side: 'right', idx: 7, safe: true },
+        { pin: 14, label: 'A0', role: 'Analog In', side: 'left', idx: 0, safe: true },
+        { pin: 15, label: 'A1', role: 'Analog In', side: 'left', idx: 1, safe: true },
+        { pin: 16, label: 'A2', role: 'Analog In', side: 'left', idx: 2, safe: true },
+        { pin: 17, label: 'A3', role: 'Analog In', side: 'left', idx: 3, safe: true },
+        { pin: 18, label: 'A4 (SDA)', role: 'I2C SDA', side: 'left', idx: 4, safe: true },
+        { pin: 19, label: 'A5 (SCL)', role: 'I2C SCL', side: 'left', idx: 5, safe: true }
       ]
     };
   }
 
-  if (id.includes('rp2040') || id.includes('pico')) {
+  // 4. Raspberry Pi Pico W / Pico 2 (RP2040 / RP2350)
+  if (id.includes('rp2040') || id.includes('rp2350') || id.includes('pico')) {
+    const isPico2 = id.includes('pico-2') || id.includes('2350');
     return {
       family: 'pico',
-      pcbTitle: 'RASPBERRY PI PICO',
-      chipLabel: 'RP2040 Dual',
+      pcbTitle: isPico2 ? 'RASPBERRY PI PICO 2' : 'RASPBERRY PI PICO W',
+      chipLabel: isPico2 ? 'RP2350 Dual' : 'RP2040 Dual',
       pcbColor: '#065f46',
-      flashKB: 2048,
-      sramKB: 264,
+      flashKB: isPico2 ? 4096 : 2048,
+      sramKB: isPico2 ? 520 : 264,
       voltage: '3.3V Logic',
-      hasWifi: id.includes('w'),
-      hasBle: id.includes('w'),
+      hasWifi: !isPico2,
+      hasBle: !isPico2,
       supportedLanguages: [
         { name: 'MicroPython / CircuitPython', level: 'แนะนำสำหรับเริ่มต้นไว', recommended: true },
         { name: 'C++ (Pico SDK / Arduino)', level: 'แนะนำสำหรับความเร็วสูง', recommended: true }
       ],
       bestLang: 'MicroPython หรือ C++',
-      whyBest: 'Dual-Core ARM Cortex-M0+ พร้อม RAM 264 KB รัน MicroPython ได้ลื่นมาก',
+      whyBest: 'Dual-Core ARM พร้อม Programmable I/O (PIO) รัน MicroPython และ C++ ได้ลื่นไหล',
       tradeoff: 'แรงดันขา GPIO รับได้สูงสุด 3.3V เท่านั้น',
       pins: [
         { pin: 2, label: 'GP2', role: 'GPIO / PWM', side: 'left', idx: 0, safe: true },
-        { pin: 4, label: 'GP4', role: 'I2C0 SDA', side: 'left', idx: 1, safe: true },
-        { pin: 5, label: 'GP5', role: 'I2C0 SCL', side: 'left', idx: 2, safe: true },
-        { pin: 15, label: 'GP15', role: 'GPIO / DHT', side: 'left', idx: 3, safe: true },
-        { pin: 18, label: 'GP18', role: 'PWM / Servo', side: 'right', idx: 0, safe: true },
-        { pin: 25, label: 'GP25', role: 'Onboard LED', side: 'right', idx: 1, safe: true },
-        { pin: 26, label: 'GP26', role: 'ADC0 Analog', side: 'right', idx: 2, safe: true },
-        { pin: 27, label: 'GP27', role: 'ADC1 Analog', side: 'right', idx: 3, safe: true }
+        { pin: 3, label: 'GP3', role: 'GPIO / PWM', side: 'left', idx: 1, safe: true },
+        { pin: 4, label: 'GP4', role: 'I2C0 SDA', side: 'left', idx: 2, safe: true },
+        { pin: 5, label: 'GP5', role: 'I2C0 SCL', side: 'left', idx: 3, safe: true },
+        { pin: 14, label: 'GP14', role: 'GPIO / PWM', side: 'left', idx: 4, safe: true },
+        { pin: 15, label: 'GP15', role: 'GPIO / DHT22', side: 'left', idx: 5, safe: true },
+        { pin: 16, label: 'GP16', role: 'SPI0 RX', side: 'right', idx: 0, safe: true },
+        { pin: 18, label: 'GP18', role: 'Servo PWM', side: 'right', idx: 1, safe: true },
+        { pin: 25, label: 'GP25', role: 'Onboard LED', side: 'right', idx: 2, safe: true },
+        { pin: 26, label: 'GP26', role: 'ADC0 Analog', side: 'right', idx: 3, safe: true },
+        { pin: 27, label: 'GP27', role: 'ADC1 Analog', side: 'right', idx: 4, safe: true },
+        { pin: 28, label: 'GP28', role: 'ADC2 Analog', side: 'right', idx: 5, safe: true }
       ]
     };
   }
 
-  // Default: ESP32-S3 / ESP32 / ESP8266
+  // 5. Teensy 4.1 & STM32 BlackPill / BluePill
+  if (id.includes('teensy') || id.includes('stm32')) {
+    const isTeensy = id.includes('teensy');
+    return {
+      family: isTeensy ? 'teensy' : 'stm32',
+      pcbTitle: isTeensy ? 'TEENSY 4.1 (600MHz)' : id.includes('black') ? 'STM32F411 BLACKPILL' : 'STM32F103 BLUEPILL',
+      chipLabel: isTeensy ? 'i.MX RT1062' : id.includes('black') ? 'STM32F411CE' : 'STM32F103C8',
+      pcbColor: isTeensy ? '#14532d' : id.includes('black') ? '#18181b' : '#1d4ed8',
+      flashKB: isTeensy ? 8192 : id.includes('black') ? 512 : 64,
+      sramKB: isTeensy ? 1024 : id.includes('black') ? 128 : 20,
+      voltage: '3.3V Logic',
+      hasWifi: false,
+      hasBle: false,
+      supportedLanguages: [
+        { name: 'C++ (Arduino / PlatformIO)', level: 'แนะนำอันดับ 1', recommended: true },
+        { name: 'Embedded C (STM32 HAL)', level: 'ระดับอุตสาหกรรม', recommended: false }
+      ],
+      bestLang: 'C++ (Arduino / PlatformIO)',
+      whyBest: isTeensy
+        ? 'ความเร็วสูงถึง 600MHz พร้อม DSP ประมวลผลเสียงและหุ่นยนต์ระดับเรียลไทม์'
+        : 'ชิป ARM Cortex-M ประสิทธิภาพสูง ราคาประหยัด เหมาะกับงานควบคุมอุตสาหกรรม',
+      tradeoff: 'ไม่มี Wi-Fi/Bluetooth ในตัว ต้องต่อโมดูลเสริม',
+      pins: [
+        { pin: 0, label: 'P0 / RX1', role: 'UART RX', side: 'left', idx: 0, safe: true },
+        { pin: 1, label: 'P1 / TX1', role: 'UART TX', side: 'left', idx: 1, safe: true },
+        { pin: 2, label: 'P2 / PWM', role: 'GPIO / PWM', side: 'left', idx: 2, safe: true },
+        { pin: 3, label: 'P3 / PWM', role: 'GPIO / PWM', side: 'left', idx: 3, safe: true },
+        { pin: 4, label: 'P4 / PWM', role: 'GPIO / PWM', side: 'left', idx: 4, safe: true },
+        { pin: 5, label: 'P5 / PWM', role: 'GPIO / PWM', side: 'left', idx: 5, safe: true },
+        { pin: 13, label: 'P13 / LED', role: 'Onboard LED', side: 'right', idx: 0, safe: true },
+        { pin: 14, label: 'A0 / P14', role: 'ADC Input', side: 'right', idx: 1, safe: true },
+        { pin: 15, label: 'A1 / P15', role: 'ADC Input', side: 'right', idx: 2, safe: true },
+        { pin: 18, label: 'A4 / SDA', role: 'I2C SDA', side: 'right', idx: 3, safe: true },
+        { pin: 19, label: 'A5 / SCL', role: 'I2C SCL', side: 'right', idx: 4, safe: true },
+        { pin: 20, label: 'A6 / PWM', role: 'Servo PWM', side: 'right', idx: 5, safe: true }
+      ]
+    };
+  }
+
+  // 6. Standard ESP32 DevKit V1 / C3 / C6 / S2 / CAM / ESP8266
+  const isC3 = id.includes('c3');
+  const isC6 = id.includes('c6');
+  const is8266 = id.includes('8266');
   return {
     family: 'esp32',
-    pcbTitle: id.includes('8266') ? 'ESP8266 NODEMCU' : 'ESP32-S3 DEVKIT',
-    chipLabel: id.includes('8266') ? 'ESP8266EX' : 'ESP32-S3 Dual',
+    pcbTitle: isC3 ? 'ESP32-C3 SUPERMINI' : isC6 ? 'ESP32-C6 WIFI 6' : is8266 ? 'ESP8266 NODEMCU' : 'ESP32 DEVKIT V1 (38-PIN)',
+    chipLabel: isC3 ? 'ESP32-C3 RISC-V' : isC6 ? 'ESP32-C6 WiFi6' : is8266 ? 'ESP8266EX' : 'ESP32-WROOM-32',
     pcbColor: '#18181b',
-    flashKB: 8192,
-    sramKB: 512,
+    flashKB: 4096,
+    sramKB: 520,
     voltage: '3.3V Logic',
     hasWifi: true,
-    hasBle: !id.includes('8266'),
+    hasBle: !is8266,
     supportedLanguages: [
       { name: 'C++ (Arduino / ESP-IDF)', level: 'แนะนำอันดับ 1 (เร็วสูงสุด)', recommended: true },
-      { name: 'MicroPython', level: 'แนะนำอันดับ 2 (เขียนง่าย จบไว)', recommended: true },
-      { name: 'JavaScript (Espruino)', level: 'เหมาะกับสายเว็บ', recommended: false }
+      { name: 'MicroPython', level: 'แนะนำอันดับ 2 (เขียนง่าย จบไว)', recommended: true }
     ],
     bestLang: 'C++ (Arduino) และ MicroPython',
-    whyBest: 'มี Wi-Fi + Bluetooth ในตัว แรงระดับ Dual-Core 240MHz เชื่อมต่อคลาวด์และเว็บได้ทันที',
+    whyBest: 'มี Wi-Fi + Bluetooth ในตัว เชื่อมต่อคลาวด์และเว็บได้ทันที',
     tradeoff: 'ห้ามใช้ขา Flash SPI (GPIO 6) และระวัง Strapping Pin (GPIO 12)',
     pins: [
       { pin: 2, label: 'GPIO 2', role: 'LED / PWM', side: 'right', idx: 0, safe: true },
@@ -438,12 +550,19 @@ export function getBoardHardwareProfile(boardId = 'esp32s3') {
       { pin: 5, label: 'GPIO 5', role: 'Relay / CS', side: 'right', idx: 2, safe: true },
       { pin: 15, label: 'GPIO 15', role: 'DHT22 / PWM', side: 'right', idx: 3, safe: true },
       { pin: 18, label: 'GPIO 18', role: 'Servo PWM', side: 'right', idx: 4, safe: true },
-      { pin: 21, label: 'GPIO 21', role: 'I2C SDA', side: 'right', idx: 5, safe: true },
-      { pin: 34, label: 'GPIO 34', role: 'ADC1 Input', side: 'left', idx: 0, safe: true, inputOnly: true },
-      { pin: 35, label: 'GPIO 35', role: 'ADC1 Input', side: 'left', idx: 1, safe: true, inputOnly: true },
-      { pin: 22, label: 'GPIO 22', role: 'I2C SCL', side: 'left', idx: 2, safe: true },
-      { pin: 12, label: 'GPIO 12', role: 'Strapping Pin', side: 'left', idx: 3, safe: false, warning: 'Strapping Pin: อาจทำให้บอร์ดบูตไม่ขึ้น' },
-      { pin: 6, label: 'GPIO 6', role: 'SPI Flash!', side: 'left', idx: 4, safe: false, forbidden: true, warning: 'ขาเชื่อมต่อชิป Flash ภายใน ห้ามใช้งานเด็ดขาด' }
+      { pin: 19, label: 'GPIO 19', role: 'SPI MISO', side: 'right', idx: 5, safe: true },
+      { pin: 21, label: 'GPIO 21', role: 'I2C SDA', side: 'right', idx: 6, safe: true },
+      { pin: 22, label: 'GPIO 22', role: 'I2C SCL', side: 'right', idx: 7, safe: true },
+      { pin: 23, label: 'GPIO 23', role: 'SPI MOSI', side: 'right', idx: 8, safe: true },
+      { pin: 36, label: 'GPIO 36 (VP)', role: 'ADC1 Input', side: 'left', idx: 0, safe: true, inputOnly: true },
+      { pin: 39, label: 'GPIO 39 (VN)', role: 'ADC1 Input', side: 'left', idx: 1, safe: true, inputOnly: true },
+      { pin: 34, label: 'GPIO 34', role: 'ADC1 Input', side: 'left', idx: 2, safe: true, inputOnly: true },
+      { pin: 35, label: 'GPIO 35', role: 'ADC1 Input', side: 'left', idx: 3, safe: true, inputOnly: true },
+      { pin: 32, label: 'GPIO 32', role: 'ADC1 / Touch', side: 'left', idx: 4, safe: true },
+      { pin: 33, label: 'GPIO 33', role: 'ADC1 / Touch', side: 'left', idx: 5, safe: true },
+      { pin: 25, label: 'GPIO 25', role: 'DAC1 / PWM', side: 'left', idx: 6, safe: true },
+      { pin: 26, label: 'GPIO 26', role: 'DAC2 / PWM', side: 'left', idx: 7, safe: true },
+      { pin: 27, label: 'GPIO 27', role: 'GPIO / PWM', side: 'left', idx: 8, safe: true }
     ]
   };
 }
@@ -471,7 +590,6 @@ export function generateWifiBleCodeBundle({
     };
   }
 
-  // Wi-Fi Mode with H1 Secret Isolation (แยกไฟล์ secrets.h / secrets.py)
   if (isPython) {
     return {
       secretFile: {
@@ -587,7 +705,6 @@ export function estimateBoardMemory(boardId, files = []) {
   };
 }
 
-// B1 + H1 (Wi-Fi Secrets) + H2 (Watchdog Crash Guard) + C1/D4 Diagnostics
 const SECRET_PATTERNS = [
   { name: 'GitHub Personal Access Token', regex: /\b(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g },
   { name: 'OpenAI / AI Provider API Key', regex: /\b(sk-[A-Za-z0-9_-]{20,})\b/g },
@@ -604,7 +721,6 @@ export function analyzeDiagnosticsAndSecrets(files = []) {
     let braceBalance = 0;
     let parenBalance = 0;
 
-    // H1: Block secrets.h / secrets.py from ever being pushed to GitHub
     if (file.name === 'secrets.h' || file.name === 'secrets.py') {
       secrets.push({
         fileId: file.id,
@@ -620,7 +736,6 @@ export function analyzeDiagnosticsAndSecrets(files = []) {
       const lineNum = idx + 1;
       const trimmed = lineText.trim();
 
-      // 1. Scan Secrets
       for (const pat of SECRET_PATTERNS) {
         pat.regex.lastIndex = 0;
         let match;
@@ -648,7 +763,6 @@ export function analyzeDiagnosticsAndSecrets(files = []) {
         }
       }
 
-      // 2. H2: Watchdog Timer & Infinite Loop Freeze Guard
       if (/^(?:while\s*\(\s*(?:true|1)\s*\)|for\s*\(\s*;\s*;\s*\))/.test(trimmed)) {
         const blockLookahead = lines.slice(idx, idx + 12).join('\n');
         const hasYield = /\b(?:delay|vTaskDelay|yield|sleep|sleep_ms|break|return)\b/.test(blockLookahead);
@@ -665,7 +779,6 @@ export function analyzeDiagnosticsAndSecrets(files = []) {
         }
       }
 
-      // 3. Bracket balance
       for (const ch of lineText) {
         if (ch === '{') braceBalance++;
         if (ch === '}') braceBalance--;
@@ -685,7 +798,6 @@ export function analyzeDiagnosticsAndSecrets(files = []) {
         braceBalance = 0;
       }
 
-      // 4. Semicolon check for C/C++/JS
       if (['cpp', 'c', 'javascript'].includes(file.langId)) {
         const isCodeStatement =
           trimmed.length > 0 &&
@@ -712,7 +824,6 @@ export function analyzeDiagnosticsAndSecrets(files = []) {
         }
       }
 
-      // 5. Python colon check
       if (file.langId === 'python' || file.langId === 'micropython') {
         if (/^(if|elif|else|for|while|def|class|try|except)\b/.test(trimmed) && !trimmed.startsWith('#') && !trimmed.endsWith(':')) {
           diagnostics.push({
@@ -770,7 +881,6 @@ export function redactSecretsInFiles(files = []) {
   });
 }
 
-// I2: Extract Functions / Classes / Sections for 1-Tap Outline Jump
 export function extractCodeOutline(content = '', langId = 'cpp') {
   const lines = content.split('\n');
   const items = [];
@@ -847,7 +957,6 @@ export function computeSimpleLineDiff(oldText = '', newText = '') {
   return diff;
 }
 
-// High-Detail Multi-File Linked Web & 60FPS Animation Builder (Online Ready!)
 export function buildLinkedWebSrcDoc(files = [], activeHtmlName = 'index.html', sensorsMap = {}, standaloneMode = false) {
   const htmlFiles = files.filter((f) => f.langId === 'html' || f.name.endsWith('.html'));
   const targetHtml =
@@ -917,7 +1026,6 @@ export function buildLinkedWebSrcDoc(files = [], activeHtmlName = 'index.html', 
   return doc;
 }
 
-// Real Public Website Deployment via GitHub Pages API (https://<owner>.github.io/<repo>/)
 export async function publishToRealGitHubPages(token, repoFullName, branch = 'main', standaloneHtml = '') {
   if (!token || !repoFullName) {
     throw new Error('กรุณาเชื่อมต่อ GitHub และเลือก Repository ก่อนเผยแพร่ขึ้นเว็บจริง');
@@ -929,7 +1037,6 @@ export async function publishToRealGitHubPages(token, repoFullName, branch = 'ma
     'Content-Type': 'application/json'
   };
 
-  // 1. Check if index.html exists to grab its SHA
   let existingSha;
   const getRes = await fetch(`https://api.github.com/repos/${repoFullName}/contents/index.html?ref=${branch}`, { headers });
   if (getRes.ok) {
@@ -937,7 +1044,6 @@ export async function publishToRealGitHubPages(token, repoFullName, branch = 'ma
     existingSha = existingData.sha;
   }
 
-  // 2. Encode UTF-8 HTML to Base64 safely
   const bytes = new TextEncoder().encode(standaloneHtml);
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -959,7 +1065,6 @@ export async function publishToRealGitHubPages(token, repoFullName, branch = 'ma
     throw new Error(errObj.message || 'ไม่สามารถอัปโหลด index.html ขึ้น GitHub ได้');
   }
 
-  // 3. Enable GitHub Pages on the repository (ignore 409 if already enabled)
   await fetch(`https://api.github.com/repos/${repoFullName}/pages`, {
     method: 'POST',
     headers,
