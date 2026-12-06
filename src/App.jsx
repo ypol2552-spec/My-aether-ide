@@ -1,3 +1,4 @@
+import SystemConnectHub from './components/SystemConnectHub.jsx';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Files, GitBranch, Cpu, Puzzle, Play, Zap, Shield, Sun, Moon,
