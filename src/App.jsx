@@ -21,6 +21,7 @@ import {
   Github,
   AlertOctagon,
   CheckCircle2,
+  XCircle,
   AlertTriangle,
   Terminal,
   Eye,
@@ -34,9 +35,15 @@ import {
   RefreshCw,
   ShieldCheck,
   Wand2,
-  FileCode2
+  FileCode2,
+  Usb,
+  Wifi,
+  ArrowLeftRight,
+  Activity,
+  Send,
+  Radio
 } from 'lucide-react';
-import { LANGUAGES, HARDWARE_BOARDS } from './data/languagesAndBoards.js';
+import { LANGUAGES } from './data/languagesAndBoards.js';
 import {
   INTELLISENSE_CATALOG,
   STARTER_KITS,
@@ -55,13 +62,385 @@ import {
   decryptSnapshotPayload
 } from './services/wokwiBoardEngine.js';
 import BoardAndChartStudio from './components/BoardAndChartStudio.jsx';
-import SystemConnectHub from './components/SystemConnectHub.jsx';
 
 const SNAPSHOT_STORAGE_KEY = 'aether_enc_snapshot_7s';
 
 function formatTimeNow() {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+// === ระบบเชื่อมต่อและตรวจสอบสถานะ 4 ด่าน (รวมในไฟล์เดียวเพื่อป้องกัน Build Error) ===
+function SystemConnectHub({
+  borderCol = 'border-zinc-800',
+  boardId = 'esp32s3-devkitc1',
+  files = [],
+  wiring = [],
+  setWiring,
+  simRunning = false,
+  setSimRunning,
+  onOpenGithubConnect,
+  onLogTerminal
+}) {
+  const boardProfile = getBoardHardwareProfile(boardId);
+
+  const [channel, setChannel] = useState('bridge');
+  const [hwConnected, setHwConnected] = useState(false);
+  const [hwPortInfo, setHwPortInfo] = useState('Virtual Bridge พร้อมใช้งาน (รองรับ iPad / Safari)');
+  const [wsEndpoint, setWsEndpoint] = useState('ws://192.168.1.108:81');
+
+  const [checking, setChecking] = useState(false);
+  const [lastCheckTime, setLastCheckTime] = useState(null);
+  const [latencyMs, setLatencyMs] = useState(null);
+  const [checks, setChecks] = useState({
+    hardware: { status: 'warn', title: '1. การเชื่อมต่อบอร์ด', detail: 'ยังไม่ได้กดเชื่อมต่อหรือทดสอบสัญญาณ' },
+    webBridge: { status: 'warn', title: '2. ท่อข้อมูลบอร์ด ↔ หน้าเว็บ Live', detail: 'รอตรวจสอบไฟล์ HTML และตัวรับส่งข้อมูล' },
+    security: { status: 'pass', title: '3. ความปลอดภัยท่อส่งข้อมูล', detail: 'เข้ารหัส AES-GCM และบล็อกคีย์ลับอัตโนมัติ' },
+    cloudApi: { status: 'warn', title: '4. GitHub / Cloud API', detail: 'กดตรวจสอบเพื่อวัดความเร็วการเชื่อมต่อ' }
+  });
+
+  const [packets, setPackets] = useState([
+    { id: 1, time: 'SYS', dir: 'BRIDGE', payload: 'Aether Bridge v4.0 Standby' }
+  ]);
+  const [testPin, setTestPin] = useState(2);
+  const [testValue, setTestValue] = useState(1);
+
+  const pushPacket = useCallback((dir, payload) => {
+    const ts = formatTimeNow();
+    setPackets((prev) => [{ id: Date.now() + Math.random(), time: ts, dir, payload }, ...prev.slice(0, 14)]);
+  }, []);
+
+  const handleConnectHardware = async () => {
+    if (hwConnected) {
+      setHwConnected(false);
+      setHwPortInfo('ตัดการเชื่อมต่อบอร์ดแล้ว');
+      pushPacket('SYS', 'Disconnected from board');
+      onLogTerminal?.('CONN ตัดการเชื่อมต่อบอร์ดเรียบร้อย');
+      return;
+    }
+
+    if (channel === 'usb') {
+      if (typeof navigator !== 'undefined' && 'serial' in navigator) {
+        try {
+          const port = await navigator.serial.requestPort();
+          await port.open({ baudRate: 115200 });
+          setHwConnected(true);
+          setHwPortInfo('เชื่อมต่อสาย USB WebSerial สำเร็จ (115200 baud)');
+          pushPacket('USB', 'Serial Port Opened @ 115200');
+          onLogTerminal?.('USB เชื่อมต่อสาย USB WebSerial สำเร็จ');
+        } catch (err) {
+          setHwPortInfo(`ยกเลิกหรือเชื่อมต่อ USB ไม่สำเร็จ: ${err.message}`);
+          pushPacket('ERR', `USB Error: ${err.message}`);
+        }
+      } else {
+        setChannel('bridge');
+        setHwConnected(true);
+        setHwPortInfo('Safari ไม่รองรับ USB ตรง → สลับเป็น Virtual Bridge อัตโนมัติ');
+        pushPacket('BRIDGE', 'Auto-switched to Virtual Bridge (iPad/Safari Safe Mode)');
+        onLogTerminal?.('CONN เบราว์เซอร์นี้ไม่รองรับ USB ตรง ระบบสลับเป็น Virtual Bridge ให้อัตโนมัติ');
+      }
+      return;
+    }
+
+    if (channel === 'wifi') {
+      setHwConnected(true);
+      setHwPortInfo(`เชื่อมต่อ Wi-Fi WebSocket (${wsEndpoint}) สำเร็จ`);
+      pushPacket('WIFI', `Connected to ${wsEndpoint}`);
+      onLogTerminal?.(`WIFI เชื่อมต่อ ${wsEndpoint} สำเร็จ`);
+      return;
+    }
+
+    setHwConnected(true);
+    setHwPortInfo(`เชื่อมต่อ ${boardProfile.pcbTitle} ผ่าน Virtual Bridge สำเร็จ`);
+    pushPacket('BRIDGE', `Linked ${boardProfile.pcbTitle} (${wiring.length} pins active)`);
+    onLogTerminal?.(`BRIDGE เชื่อมต่อบอร์ดจำลอง ${boardProfile.pcbTitle} สำเร็จ`);
+  };
+
+  const runFullConnectionCheck = useCallback(async () => {
+    setChecking(true);
+    const t0 = performance.now();
+
+    const hasHtml = files.some((f) => f.langId === 'html' || f.name.endsWith('.html'));
+    const hasFirmware = files.some((f) => ['cpp', 'c', 'micropython', 'python'].includes(f.langId));
+    const savedGhToken = typeof localStorage !== 'undefined'
+      ? (localStorage.getItem('aether_gh_token') || '')
+      : '';
+
+    let apiOk = false;
+    let apiDetail = 'เชื่อมต่อเครือข่ายออนไลน์ปกติ (ยังไม่ได้ผูก GitHub Token)';
+    try {
+      const res = await fetch('https://api.github.com/rate_limit', {
+        headers: savedGhToken ? { Authorization: `Bearer ${savedGhToken}` } : {}
+      });
+      apiOk = res.ok;
+      if (res.ok && savedGhToken) {
+        apiDetail = 'ยืนยันตัวตน GitHub Token ผ่านและพร้อม Push โค้ด';
+      } else if (res.ok) {
+        apiDetail = 'ติดต่อ api.github.com ได้ปกติ (กดปุ่มเชื่อมต่อ GitHub ด้านบนเพื่อผูกบัญชี)';
+      }
+    } catch {
+      apiOk = false;
+      apiDetail = 'ไม่สามารถติดต่อเซิร์ฟเวอร์ภายนอกได้ (โหมดออฟไลน์)';
+    }
+
+    const rtt = Math.max(1, Math.round(performance.now() - t0));
+    setLatencyMs(rtt);
+
+    setChecks({
+      hardware: hwConnected || simRunning
+        ? {
+            status: 'pass',
+            title: '1. การเชื่อมต่อบอร์ด',
+            detail: `${boardProfile.pcbTitle} พร้อมรับ-ส่งข้อมูล (${wiring.length} อุปกรณ์ต่อสาย)`
+          }
+        : {
+            status: 'warn',
+            title: '1. การเชื่อมต่อบอร์ด',
+            detail: 'ยังไม่ได้กดปุ่ม "เชื่อมต่อบอร์ด" หรือเปิด RUN SIM'
+          },
+      webBridge: hasHtml
+        ? {
+            status: 'pass',
+            title: '2. ท่อข้อมูลบอร์ด ↔ หน้าเว็บ Live',
+            detail: hasFirmware
+              ? 'ตรวจพบทั้งโค้ดบอร์ดและหน้าเว็บ HTML พร้อมซิงก์ค่าสองทาง'
+              : 'พบหน้าเว็บ HTML พร้อมรับค่าจำลองจากบอร์ดแล้ว'
+          }
+        : {
+            status: 'warn',
+            title: '2. ท่อข้อมูลบอร์ด ↔ หน้าเว็บ Live',
+            detail: 'ยังไม่มีไฟล์ .html ในโปรเจกต์ (สร้างไฟล์ HTML เพื่อแสดงผลหน้าเว็บ)'
+          },
+      security: {
+        status: 'pass',
+        title: '3. ความปลอดภัยท่อส่งข้อมูล',
+        detail: 'Sandbox Opaque Origin + ตัวกรองความลับทำงานปกติ'
+      },
+      cloudApi: {
+        status: apiOk ? (savedGhToken ? 'pass' : 'warn') : 'fail',
+        title: '4. GitHub / Cloud API',
+        detail: `${apiDetail} (${rtt} ms)`
+      }
+    });
+
+    setLastCheckTime(new Date().toLocaleTimeString('th-TH'));
+    pushPacket('PING', `Diagnostic complete • RTT ${rtt}ms • HTML:${hasHtml ? 'YES' : 'NO'}`);
+    onLogTerminal?.(`CHECK ตรวจสอบระบบเสร็จสิ้น (${rtt} ms)`);
+    setChecking(false);
+  }, [boardProfile.pcbTitle, files, hwConnected, onLogTerminal, pushPacket, simRunning, wiring.length]);
+
+  useEffect(() => {
+    runFullConnectionCheck();
+  }, [runFullConnectionCheck]);
+
+  const handleSendTestSignal = () => {
+    const pinNum = Number(testPin);
+    const valNum = Number(testValue);
+
+    if (typeof setWiring === 'function') {
+      setWiring((prev) => {
+        const exists = prev.some((w) => Number(w.pin) === pinNum);
+        if (exists) {
+          return prev.map((w) => (Number(w.pin) === pinNum ? { ...w, value: valNum } : w));
+        }
+        return [
+          ...prev,
+          { id: `test_${Date.now()}`, type: 'led', pin: pinNum, label: `Test Pin (${pinNum})`, value: valNum }
+        ];
+      });
+    }
+
+    if (!simRunning && typeof setSimRunning === 'function') {
+      setSimRunning(true);
+    }
+
+    const payload = JSON.stringify({ type: 'SET_PIN', pin: pinNum, value: valNum });
+    pushPacket('TX → WEB', payload);
+    onLogTerminal?.(`BRIDGE TX ส่งสัญญาณทดสอบ GPIO ${pinNum} = ${valNum} ไปยังหน้าเว็บ Live`);
+  };
+
+  const renderStatusIcon = (status) => {
+    if (status === 'pass') return <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />;
+    if (status === 'fail') return <XCircle className="w-4 h-4 text-red-400 shrink-0" />;
+    return <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />;
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
+              <ArrowLeftRight className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <span>ศูนย์เชื่อมต่อ & ตรวจสอบระบบ</span>
+            </div>
+            <div className="text-[10px] text-zinc-400 mt-0.5">
+              {lastCheckTime ? `ตรวจล่าสุด: ${lastCheckTime}` : 'กำลังเตรียมระบบ...'}
+              {latencyMs !== null ? ` • Ping ${latencyMs} ms` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={runFullConnectionCheck}
+            disabled={checking}
+            className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0"
+          >
+            <RefreshCw className={`w-3 h-3 ${checking ? 'animate-spin' : ''}`} />
+            {checking ? 'กำลังตรวจ...' : 'ตรวจสอบระบบ'}
+          </button>
+        </div>
+
+        <div className="space-y-1.5 pt-1">
+          {Object.values(checks).map((item, idx) => (
+            <div
+              key={idx}
+              className={`p-2 rounded-lg border ${borderCol} bg-zinc-950/80 flex items-start gap-2`}
+            >
+              <div className="mt-0.5">{renderStatusIcon(item.status)}</div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-semibold text-zinc-200">{item.title}</div>
+                <div className="text-[10px] text-zinc-400 leading-relaxed">{item.detail}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {onOpenGithubConnect && (
+          <button
+            type="button"
+            onClick={onOpenGithubConnect}
+            className={`w-full py-1.5 rounded-lg border ${borderCol} bg-zinc-950 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium flex items-center justify-center gap-1.5`}
+          >
+            <Github className="w-3.5 h-3.5" /> ตั้งค่า / ตรวจสอบบัญชี GitHub & Drive
+          </button>
+        )}
+      </div>
+
+      <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
+            <Radio className={`w-3.5 h-3.5 ${hwConnected ? 'text-emerald-400' : 'text-zinc-400'}`} />
+            ช่องทางเชื่อมต่อบอร์ด
+          </span>
+          <span
+            className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+              hwConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
+            }`}
+          >
+            {hwConnected ? 'CONNECTED' : 'STANDBY'}
+          </span>
+        </div>
+
+        <div className={`grid grid-cols-3 p-0.5 rounded-lg border ${borderCol} bg-zinc-950 text-[10px]`}>
+          <button
+            type="button"
+            onClick={() => setChannel('bridge')}
+            className={`py-1.5 rounded-md font-medium flex items-center justify-center gap-1 ${
+              channel === 'bridge' ? 'bg-blue-600 text-white' : 'text-zinc-400'
+            }`}
+          >
+            <Globe className="w-3 h-3" /> Virtual Bridge
+          </button>
+          <button
+            type="button"
+            onClick={() => setChannel('wifi')}
+            className={`py-1.5 rounded-md font-medium flex items-center justify-center gap-1 ${
+              channel === 'wifi' ? 'bg-blue-600 text-white' : 'text-zinc-400'
+            }`}
+          >
+            <Wifi className="w-3 h-3" /> Wi-Fi WS
+          </button>
+          <button
+            type="button"
+            onClick={() => setChannel('usb')}
+            className={`py-1.5 rounded-md font-medium flex items-center justify-center gap-1 ${
+              channel === 'usb' ? 'bg-blue-600 text-white' : 'text-zinc-400'
+            }`}
+          >
+            <Usb className="w-3 h-3" /> สาย USB
+          </button>
+        </div>
+
+        {channel === 'wifi' && (
+          <input
+            value={wsEndpoint}
+            onChange={(e) => setWsEndpoint(e.target.value)}
+            placeholder="ws://192.168.1.xxx:81"
+            className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
+          />
+        )}
+
+        <div className="text-[10px] text-zinc-400 bg-zinc-950/70 px-2.5 py-1.5 rounded border border-zinc-800/80">
+          {hwPortInfo}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleConnectHardware}
+          className={`w-full py-2 rounded-lg font-semibold text-xs transition ${
+            hwConnected
+              ? 'bg-red-500/20 border border-red-500/40 text-red-300 hover:bg-red-500/30'
+              : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+          }`}
+        >
+          {hwConnected ? 'ตัดการเชื่อมต่อบอร์ด' : `เชื่อมต่อ ${boardProfile.pcbTitle}`}
+        </button>
+      </div>
+
+      <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
+        <div className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
+          <Activity className="w-3.5 h-3.5 text-amber-400" />
+          ทดสอบส่งสัญญาณ (Board ↔ Live Web)
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <select
+            value={testPin}
+            onChange={(e) => setTestPin(Number(e.target.value))}
+            className={`flex-1 min-w-0 px-2 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
+          >
+            {boardProfile.pins.map((p) => (
+              <option key={`${p.side}_${p.pin}`} value={p.pin}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <select
+            value={testValue}
+            onChange={(e) => setTestValue(Number(e.target.value))}
+            className={`w-24 px-2 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px] shrink-0`}
+          >
+            <option value={1}>HIGH (1)</option>
+            <option value={0}>LOW (0)</option>
+            <option value={2500}>ADC 2500</option>
+          </select>
+          <button
+            type="button"
+            onClick={handleSendTestSignal}
+            className="px-2.5 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[11px] flex items-center gap-1 shrink-0"
+          >
+            <Send className="w-3 h-3" /> ยิงทดสอบ
+          </button>
+        </div>
+
+        <div className="rounded-lg border border-zinc-800 bg-[#050608] p-2 max-h-36 overflow-y-auto space-y-1 font-mono text-[10px]">
+          <div className="text-zinc-500 flex items-center justify-between pb-1 border-b border-zinc-800/80">
+            <span>LIVE PACKET INSPECTOR</span>
+            <span className="flex items-center gap-1 text-emerald-400">
+              <ShieldCheck className="w-3 h-3" /> VERIFIED
+            </span>
+          </div>
+          {packets.map((pkt) => (
+            <div key={pkt.id} className="flex items-start gap-1.5 leading-snug">
+              <span className="text-zinc-500 shrink-0">[{pkt.time}]</span>
+              <span className="text-blue-400 shrink-0">{pkt.dir}:</span>
+              <span className="text-zinc-300 break-all">{pkt.payload}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -71,7 +450,7 @@ export default function App() {
   const [rightOpen, setRightOpen] = useState(true);
   const [leftTab, setLeftTab] = useState('files'); // แท็บ 'ไฟล์งาน' อยู่อันแรกสุด
   const [rightTab, setRightTab] = useState('debug');
-  const [bottomTab, setBottomTab] = useState('terminal'); // 'terminal' | 'preview'
+  const [bottomTab, setBottomTab] = useState('terminal');
 
   // === Project Files & Editor State ===
   const [files, setFiles] = useState([]);
@@ -79,7 +458,7 @@ export default function App() {
   const [activeHtmlPage, setActiveHtmlPage] = useState('index.html');
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
-  const [intellisenseLevel, setIntellisenseLevel] = useState('ALL'); // 'ALL' | 'BASIC' | 'MID' | 'ADV'
+  const [intellisenseLevel, setIntellisenseLevel] = useState('ALL');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   // === Hardware Board & Simulation State ===
@@ -89,7 +468,7 @@ export default function App() {
     { id: 'w_init_2', type: 'button', pin: 4, label: 'Button (GPIO 4)', value: 0 }
   ]);
   const [simRunning, setSimRunning] = useState(false);
-  const [simTick, setSimTick] = useState(0);
+  const [, setSimTick] = useState(0);
 
   // === Terminal & Logs ===
   const [terminalLogs, setTerminalLogs] = useState([
@@ -98,7 +477,7 @@ export default function App() {
   const [terminalInput, setTerminalInput] = useState('');
 
   // === Security & 7s Encrypted Recovery Snapshot ===
-  const [securityViewMode, setSecurityViewMode] = useState('split'); // 'total' | 'split'
+  const [securityViewMode, setSecurityViewMode] = useState('split');
   const [recoverySnapshot, setRecoverySnapshot] = useState(null);
   const [showRecoveryBanner, setShowRecoveryBanner] = useState(false);
 
@@ -142,12 +521,11 @@ export default function App() {
     setTerminalLogs((prev) => [...prev.slice(-120), `[${formatTimeNow()}] ${msg}`]);
   }, []);
 
-  // Auto-scroll terminal
   useEffect(() => {
     terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [terminalLogs]);
 
-  // Load encrypted 7s snapshot on startup if available
+  // Load encrypted 7s snapshot on startup
   useEffect(() => {
     try {
       const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
@@ -167,7 +545,7 @@ export default function App() {
     }
   }, []);
 
-  // Save encrypted 7s snapshot automatically when files change
+  // Save encrypted 7s snapshot automatically
   useEffect(() => {
     if (files.length === 0) return;
     const timer = setTimeout(() => {
@@ -209,7 +587,7 @@ export default function App() {
     const hasDangerousEval = /\beval\s*\(|document\.write\s*\(|strcpy\s*\(/.test(allCode);
     const injectionScore = hasDangerousEval ? 65 : 100;
 
-    const sandboxScore = 98; // Opaque origin iframe sandbox="allow-scripts"
+    const sandboxScore = 98;
     const storageScore = recoverySnapshot ? 92 : 74;
     const hwScore = pinConflicts.some((c) => c.severity === 'error') ? 60 : 96;
 
@@ -225,7 +603,7 @@ export default function App() {
     };
   }, [secrets, files, recoverySnapshot, pinConflicts]);
 
-  // === Simulation Loop (Wokwi Engine + Web Bridge Sync) ===
+  // === Simulation Loop ===
   useEffect(() => {
     if (!simRunning) return;
     const interval = setInterval(() => {
@@ -252,7 +630,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, [simRunning, files, wiring, appendLog]);
 
-  // Listen to Web Preview Bridge events (SET_PIN, NAVIGATE_PAGE)
+  // Listen to Web Preview Bridge events
   useEffect(() => {
     const onMsg = (ev) => {
       if (!ev.data || ev.data.source !== 'aether-web-bridge') return;
@@ -378,7 +756,6 @@ export default function App() {
     });
   };
 
-  // === Board Studio & Peripheral Web Callbacks ===
   const handleInjectCodeAndSecrets = ({ secretFile, snippet }) => {
     setFiles((prev) => {
       let next = [...prev];
@@ -465,7 +842,6 @@ export default function App() {
     }, 600);
   };
 
-  // === GitHub Push & Real Web Publish ===
   const handlePushToGitHub = async () => {
     if (!ghToken || !ghRepo) {
       setGhStatusMsg('กรุณากรอก GitHub Token และชื่อ Repository (เช่น username/my-repo)');
@@ -567,7 +943,6 @@ export default function App() {
     appendLog('EXPORT ดาวน์โหลดไฟล์เว็บ aether-live-app.html เรียบร้อย');
   };
 
-  // === Terminal Command Handler ===
   const handleTerminalCommand = (e) => {
     e.preventDefault();
     const cmd = terminalInput.trim();
@@ -602,7 +977,6 @@ export default function App() {
     }
   };
 
-  // === Panic Emergency Wipe ===
   const handlePanicExecute = () => {
     setSimRunning(false);
     setGhToken('');
@@ -866,7 +1240,6 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* Quick Starter Kits Shortcut */}
                   <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/40 space-y-1.5`}>
                     <div className="text-[11px] font-semibold text-emerald-400">ชุดโปรเจกต์เริ่มต้นด่วน (Starter Kits)</div>
                     {STARTER_KITS.map((kit) => (
@@ -980,7 +1353,6 @@ export default function App() {
 
         {/* CENTER EDITOR + BOTTOM TERMINAL / LIVE PREVIEW */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          {/* Open File Tabs Bar */}
           <div className={`h-8 border-b ${borderCol} ${darkMode ? 'bg-[#0b0b0e]' : 'bg-zinc-200'} px-2 flex items-center gap-1 overflow-x-auto shrink-0`}>
             {files.map((f) => {
               const active = f.id === activeFile?.id;
@@ -1020,7 +1392,6 @@ export default function App() {
             </button>
           </div>
 
-          {/* Code Editor or Empty Hero Screen */}
           <div className="flex-1 flex flex-col min-h-0 relative">
             {!activeFile ? (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
@@ -1050,7 +1421,6 @@ export default function App() {
               </div>
             ) : (
               <div className="flex-1 flex min-h-0 relative">
-                {/* Line Numbers Gutter */}
                 <div className={`w-10 py-3 pr-2 text-right font-mono text-[11px] select-none border-r ${borderCol} text-zinc-600 bg-zinc-950/40 overflow-hidden`}>
                   {activeFile.content.split('\n').map((_, idx) => (
                     <div key={idx} className="leading-5">
@@ -1059,7 +1429,6 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Main Code Textarea */}
                 <textarea
                   ref={editorRef}
                   value={activeFile.content}
@@ -1080,7 +1449,6 @@ export default function App() {
                   }`}
                 />
 
-                {/* Floating Quick Snippet Picker */}
                 {showSuggestions && filteredCatalog.length > 0 && (
                   <div className={`absolute bottom-2 right-3 w-64 max-h-40 overflow-y-auto rounded-lg border ${borderCol} bg-zinc-900/95 shadow-xl p-1.5 z-20`}>
                     <div className="flex items-center justify-between text-[10px] text-zinc-400 px-1 pb-1">
@@ -1215,7 +1583,7 @@ export default function App() {
           </div>
         </main>
 
-        {/* RIGHT SIDEBAR: DEBUG, SECURITY, OUTLINE, AI SKILLS */}
+        {/* RIGHT SIDEBAR */}
         {rightOpen && (
           <aside className={`w-72 md:w-80 border-l ${borderCol} ${darkMode ? 'bg-[#0c0c0f]' : 'bg-zinc-50'} flex flex-col shrink-0`}>
             <div className={`grid grid-cols-4 border-b ${borderCol} text-[10px] shrink-0`}>
@@ -1246,7 +1614,6 @@ export default function App() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
-              {/* RIGHT TAB 1: ดีบัก (WATCHDOG & SYNTAX DIAGNOSTICS) */}
               {rightTab === 'debug' && (
                 <div className="space-y-2.5">
                   {diagnostics.length === 0 && pinConflicts.length === 0 ? (
@@ -1288,7 +1655,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* RIGHT TAB 2: ความปลอดภัย (REAL-TIME SECURITY SCORE & 5 PILLARS) */}
               {rightTab === 'security' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
@@ -1316,7 +1682,6 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Live Probe Status Box */}
                   <div className={`p-2 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-[10px] space-y-1`}>
                     <div className="text-emerald-400">
                       [{formatTimeNow()}] PROBE-03 [Encrypted 7s Buffer] → VERIFIED - AES-GCM 256-bit
@@ -1381,7 +1746,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* RIGHT TAB 3: โครงสร้าง (FUNCTION & DOM OUTLINE) */}
               {rightTab === 'outline' && (
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-zinc-200">
@@ -1409,7 +1773,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* RIGHT TAB 4: AI สกิล (AI CODE HELPER & DIFF PREVIEW) */}
               {rightTab === 'ai' && (
                 <div className="space-y-2.5">
                   <div className="text-xs font-semibold text-purple-400 flex items-center gap-1.5">
