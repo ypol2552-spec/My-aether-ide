@@ -1,0 +1,16 @@
+{
+  "name": "AetherIDE — Zero-Trust Cloud & Hardware Studio",
+  "short_name": "AetherIDE",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "description": "Offline-capable Zero-Trust Cloud & USB-OTG Hardware Web IDE with GitHub, Google Drive, 24 Languages, and Stealth Security Auditing.",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2309090b'/%3E%3Cpath d='M22 20L12 32l10 12M42 20l10 12-10 12M35 16l-6 32' stroke='%233b82f6' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
