@@ -42,62 +42,160 @@ const AUTO_PAIRS = {
 
 const CLOSING_CHARS = new Set(['}', ')', ']', '"', "'", '`', '>']);
 
-const LANGUAGE_SNIPPETS = {
+const KIND_META = {
+  snip: { badge: 'snip', color: 'text-purple-400 bg-purple-500/15 border-purple-500/30' },
+  fn: { badge: 'fn', color: 'text-blue-400 bg-blue-500/15 border-blue-500/30' },
+  kw: { badge: 'kw', color: 'text-cyan-400 bg-cyan-500/15 border-cyan-500/30' },
+  stl: { badge: 'stl', color: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30' },
+  hw: { badge: 'hw', color: 'text-amber-400 bg-amber-500/15 border-amber-500/30' },
+  var: { badge: 'abc', color: 'text-zinc-300 bg-zinc-700/40 border-zinc-600/40' }
+};
+
+const LANGUAGE_INTELLISENSE = {
   cpp: [
-    '#include <iostream>', '#include <vector>', '#include <string>', '#include <cmath>',
-    '#include <algorithm>', '#include <Arduino.h>', '#include <WiFi.h>',
-    'using namespace std;', 'int main() {\n    \n    return 0;\n}',
-    'std::cout << ', 'std::cin >> ', 'std::endl;', 'printf("");', 'scanf("");',
-    'void setup() {\n    \n}', 'void loop() {\n    \n}',
-    'Serial.begin(115200);', 'Serial.println();', 'pinMode(, OUTPUT);',
-    'digitalWrite(, HIGH);', 'digitalRead()', 'analogRead()', 'delay(1000);',
-    'for (int i = 0; i < n; i++) {\n    \n}', 'while () {\n    \n}', 'if () {\n    \n}'
+    { label: 'printf("\\n");', insert: 'printf("");', kind: 'fn', detail: 'stdio formatted print' },
+    { label: 'private:', insert: 'private:\n    ', kind: 'kw', detail: 'class private section' },
+    { label: 'protected:', insert: 'protected:\n    ', kind: 'kw', detail: 'class protected section' },
+    { label: 'public:', insert: 'public:\n    ', kind: 'kw', detail: 'class public section' },
+    { label: '#pragma once', insert: '#pragma once\n', kind: 'kw', detail: 'header include guard' },
+    { label: 'std::pair<, >', insert: 'std::pair<>', kind: 'stl', detail: '2-element tuple' },
+    { label: 'std::priority_queue<>', insert: 'std::priority_queue<>', kind: 'stl', detail: 'heap container' },
+    { label: 'std::cout << ...', insert: 'std::cout <<  << std::endl;', kind: 'stl', detail: 'standard output' },
+    { label: 'std::cin >> ...', insert: 'std::cin >> ;', kind: 'stl', detail: 'standard input' },
+    { label: 'std::vector<>', insert: 'std::vector<>', kind: 'stl', detail: 'dynamic array' },
+    { label: 'std::string', insert: 'std::string ', kind: 'stl', detail: 'UTF-8 string' },
+    { label: 'std::map<, >', insert: 'std::map<>', kind: 'stl', detail: 'ordered key-value map' },
+    { label: 'std::unordered_map<, >', insert: 'std::unordered_map<>', kind: 'stl', detail: 'hash map' },
+    { label: 'std::unique_ptr<>', insert: 'std::unique_ptr<>', kind: 'stl', detail: 'smart pointer' },
+    { label: 'std::shared_ptr<>', insert: 'std::shared_ptr<>', kind: 'stl', detail: 'ref-counted pointer' },
+    { label: '#include <iostream>', insert: '#include <iostream>', kind: 'kw', detail: 'I/O stream header' },
+    { label: '#include <vector>', insert: '#include <vector>', kind: 'kw', detail: 'vector header' },
+    { label: '#include <string>', insert: '#include <string>', kind: 'kw', detail: 'string header' },
+    { label: '#include <algorithm>', insert: '#include <algorithm>', kind: 'kw', detail: 'algorithms header' },
+    { label: '#include <Arduino.h>', insert: '#include <Arduino.h>', kind: 'hw', detail: 'Arduino/ESP32 core' },
+    { label: '#include <WiFi.h>', insert: '#include <WiFi.h>', kind: 'hw', detail: 'ESP32 WiFi library' },
+    { label: 'int main() { ... }', insert: 'int main() {\n    \n    return 0;\n}', kind: 'snip', detail: 'main entry point' },
+    { label: 'void setup() { ... }', insert: 'void setup() {\n    \n}', kind: 'hw', detail: 'MCU setup routine' },
+    { label: 'void loop() { ... }', insert: 'void loop() {\n    \n}', kind: 'hw', detail: 'MCU main loop' },
+    { label: 'Serial.begin(115200);', insert: 'Serial.begin(115200);', kind: 'hw', detail: 'init UART baud' },
+    { label: 'Serial.print();', insert: 'Serial.print();', kind: 'hw', detail: 'UART print' },
+    { label: 'Serial.println();', insert: 'Serial.println();', kind: 'hw', detail: 'UART print line' },
+    { label: 'Serial.printf("\\n");', insert: 'Serial.printf("");', kind: 'hw', detail: 'ESP32 UART printf' },
+    { label: 'Serial.available()', insert: 'Serial.available()', kind: 'hw', detail: 'bytes in RX buffer' },
+    { label: 'Serial.read()', insert: 'Serial.read()', kind: 'hw', detail: 'read 1 byte UART' },
+    { label: 'pinMode(, OUTPUT);', insert: 'pinMode(, OUTPUT);', kind: 'hw', detail: 'configure GPIO mode' },
+    { label: 'digitalWrite(, HIGH);', insert: 'digitalWrite(, HIGH);', kind: 'hw', detail: 'set GPIO HIGH/LOW' },
+    { label: 'digitalRead()', insert: 'digitalRead()', kind: 'hw', detail: 'read digital GPIO' },
+    { label: 'analogRead()', insert: 'analogRead()', kind: 'hw', detail: 'read ADC channel' },
+    { label: 'millis()', insert: 'millis()', kind: 'hw', detail: 'non-blocking uptime ms' },
+    { label: 'delay(1000);', insert: 'delay(1000);', kind: 'hw', detail: 'blocking delay ms' },
+    { label: 'PROGMEM', insert: 'PROGMEM', kind: 'hw', detail: 'store in Flash memory' },
+    { label: 'for (int i = 0; i < n; i++)', insert: 'for (int i = 0; i < n; i++) {\n    \n}', kind: 'snip', detail: 'for loop block' },
+    { label: 'while () { ... }', insert: 'while () {\n    \n}', kind: 'snip', detail: 'while loop block' },
+    { label: 'if () { ... }', insert: 'if () {\n    \n}', kind: 'snip', detail: 'if condition block' },
+    { label: 'switch () { ... }', insert: 'switch () {\n    case :\n        break;\n    default:\n        break;\n}', kind: 'snip', detail: 'switch statement' },
+    { label: 'struct Name { ... };', insert: 'struct  {\n    \n};', kind: 'snip', detail: 'struct definition' },
+    { label: 'class Name { ... };', insert: 'class  {\npublic:\n    \nprivate:\n    \n};', kind: 'snip', detail: 'class template' },
+    { label: 'using namespace std;', insert: 'using namespace std;', kind: 'kw', detail: 'std namespace' },
+    { label: 'constexpr ', insert: 'constexpr ', kind: 'kw', detail: 'compile-time constant' },
+    { label: 'nullptr', insert: 'nullptr', kind: 'kw', detail: 'null pointer literal' },
+    { label: 'sizeof()', insert: 'sizeof()', kind: 'fn', detail: 'byte size operator' },
+    { label: 'static_cast<>()', insert: 'static_cast<>()', kind: 'kw', detail: 'checked type cast' }
   ],
   c: [
-    '#include <stdio.h>', '#include <stdlib.h>', '#include <string.h>', '#include <stdint.h>',
-    'int main(void) {\n    \n    return 0;\n}', 'printf("\\n");', 'scanf("");',
-    'for (int i = 0; i < n; i++) {\n    \n}', 'while () {\n    \n}', 'if () {\n    \n}'
+    { label: 'printf("\\n");', insert: 'printf("");', kind: 'fn', detail: 'stdout formatted print' },
+    { label: 'scanf("");', insert: 'scanf("");', kind: 'fn', detail: 'stdin formatted scan' },
+    { label: '#pragma once', insert: '#pragma once\n', kind: 'kw', detail: 'header guard' },
+    { label: '#include <stdio.h>', insert: '#include <stdio.h>', kind: 'kw', detail: 'standard I/O' },
+    { label: '#include <stdlib.h>', insert: '#include <stdlib.h>', kind: 'kw', detail: 'memory & utils' },
+    { label: '#include <stdint.h>', insert: '#include <stdint.h>', kind: 'kw', detail: 'fixed-width ints' },
+    { label: '#include <string.h>', insert: '#include <string.h>', kind: 'kw', detail: 'string operations' },
+    { label: 'int main(void) { ... }', insert: 'int main(void) {\n    \n    return 0;\n}', kind: 'snip', detail: 'C entry point' },
+    { label: 'malloc(sizeof())', insert: 'malloc(sizeof())', kind: 'fn', detail: 'allocate heap memory' },
+    { label: 'free();', insert: 'free();', kind: 'fn', detail: 'release heap memory' },
+    { label: 'typedef struct { ... }', insert: 'typedef struct {\n    \n} ;', kind: 'snip', detail: 'typed struct' },
+    { label: 'for (int i = 0; i < n; i++)', insert: 'for (int i = 0; i < n; i++) {\n    \n}', kind: 'snip', detail: 'for loop' },
+    { label: 'if () { ... }', insert: 'if () {\n    \n}', kind: 'snip', detail: 'if block' }
   ],
   python: [
-    'def main():\n    ', 'import ', 'from  import ', 'class :', 'print()',
-    'if __name__ == "__main__":\n    main()', 'for i in range():\n    ',
-    'while True:\n    ', 'try:\n    \nexcept Exception as e:\n    print(e)'
+    { label: 'print()', insert: 'print()', kind: 'fn', detail: 'print to stdout' },
+    { label: 'print(f"")', insert: 'print(f"")', kind: 'snip', detail: 'f-string print' },
+    { label: 'property', insert: '@property\ndef (self):\n    return self._', kind: 'snip', detail: 'getter property decorator' },
+    { label: 'def main():', insert: 'def main():\n    ', kind: 'snip', detail: 'define function' },
+    { label: 'async def ():', insert: 'async def ():\n    ', kind: 'snip', detail: 'async coroutine' },
+    { label: 'class Name:', insert: 'class :\n    def __init__(self):\n        ', kind: 'snip', detail: 'class with __init__' },
+    { label: 'if __name__ == "__main__":', insert: 'if __name__ == "__main__":\n    main()', kind: 'snip', detail: 'script entrypoint' },
+    { label: 'for i in range():', insert: 'for i in range():\n    ', kind: 'snip', detail: 'range loop' },
+    { label: 'while True:', insert: 'while True:\n    ', kind: 'snip', detail: 'infinite loop' },
+    { label: 'try / except Exception:', insert: 'try:\n    \nexcept Exception as e:\n    print(e)', kind: 'snip', detail: 'exception handler' },
+    { label: 'with open("", "r") as f:', insert: 'with open("", "r") as f:\n    ', kind: 'snip', detail: 'safe file context' },
+    { label: 'import ', insert: 'import ', kind: 'kw', detail: 'import module' },
+    { label: 'from  import ', insert: 'from  import ', kind: 'kw', detail: 'selective import' },
+    { label: 'lambda x: ', insert: 'lambda x: ', kind: 'kw', detail: 'anonymous function' },
+    { label: 'enumerate()', insert: 'enumerate()', kind: 'fn', detail: 'index + value iterator' },
+    { label: 'isinstance(, )', insert: 'isinstance(, )', kind: 'fn', detail: 'type check' }
   ],
   micropython: [
-    'from machine import Pin, ADC, PWM, I2C, SPI, UART', 'import time',
-    'time.sleep_ms(500)', 'Pin(2, Pin.OUT)', 'while True:\n    '
+    { label: 'print()', insert: 'print()', kind: 'fn', detail: 'REPL serial output' },
+    { label: 'from machine import Pin, ADC, PWM, I2C', insert: 'from machine import Pin, ADC, PWM, I2C', kind: 'hw', detail: 'hardware peripherals' },
+    { label: 'Pin(2, Pin.OUT)', insert: 'Pin(2, Pin.OUT)', kind: 'hw', detail: 'GPIO output pin' },
+    { label: 'Pin(0, Pin.IN, Pin.PULL_UP)', insert: 'Pin(0, Pin.IN, Pin.PULL_UP)', kind: 'hw', detail: 'GPIO input pull-up' },
+    { label: 'time.sleep_ms(500)', insert: 'time.sleep_ms(500)', kind: 'hw', detail: 'sleep milliseconds' },
+    { label: 'time.ticks_ms()', insert: 'time.ticks_ms()', kind: 'hw', detail: 'non-blocking ms counter' },
+    { label: 'while True:', insert: 'while True:\n    ', kind: 'snip', detail: 'main loop' }
   ],
   javascript: [
-    'console.log();', 'const ', 'let ', 'function () {\n    \n}',
-    'async function () {\n    \n}', 'export default ', 'import  from "";',
-    'useState()', 'useEffect(() => {\n    \n}, []);', 'document.querySelector("")'
+    { label: 'console.log()', insert: 'console.log();', kind: 'fn', detail: 'log to console' },
+    { label: 'console.error()', insert: 'console.error();', kind: 'fn', detail: 'log error' },
+    { label: 'console.table()', insert: 'console.table();', kind: 'fn', detail: 'tabular log' },
+    { label: 'Promise.all([])', insert: 'Promise.all([])', kind: 'fn', detail: 'await parallel promises' },
+    { label: 'new Promise((resolve, reject) => {})', insert: 'new Promise((resolve, reject) => {\n    \n})', kind: 'snip', detail: 'create Promise' },
+    { label: 'const  = ', insert: 'const  = ', kind: 'kw', detail: 'block constant' },
+    { label: 'let  = ', insert: 'let  = ', kind: 'kw', detail: 'mutable variable' },
+    { label: 'function () { ... }', insert: 'function () {\n    \n}', kind: 'snip', detail: 'function declaration' },
+    { label: 'async function () { ... }', insert: 'async function () {\n    \n}', kind: 'snip', detail: 'async function' },
+    { label: 'const fn = () => { ... }', insert: 'const  = () => {\n    \n};', kind: 'snip', detail: 'arrow function' },
+    { label: 'fetch("").then(r => r.json())', insert: 'const res = await fetch("");\nconst data = await res.json();', kind: 'snip', detail: 'async HTTP JSON fetch' },
+    { label: 'useState()', insert: 'const [state, setState] = useState();', kind: 'snip', detail: 'React state hook' },
+    { label: 'useEffect(() => {}, [])', insert: 'useEffect(() => {\n    \n}, []);', kind: 'snip', detail: 'React effect hook' },
+    { label: 'export default ', insert: 'export default ', kind: 'kw', detail: 'default module export' },
+    { label: 'import  from "";', insert: 'import  from "";', kind: 'kw', detail: 'ES module import' },
+    { label: 'try { ... } catch (err) { ... }', insert: 'try {\n    \n} catch (err) {\n    console.error(err);\n}', kind: 'snip', detail: 'try-catch block' },
+    { label: 'JSON.stringify()', insert: 'JSON.stringify()', kind: 'fn', detail: 'serialize to JSON' },
+    { label: 'JSON.parse()', insert: 'JSON.parse()', kind: 'fn', detail: 'parse JSON string' }
   ],
   typescript: [
-    'interface  {\n  \n}', 'type  = ', 'console.log();', 'const ', 'let ',
-    'async function (): Promise<void> {\n  \n}', 'export default ', 'import  from "";'
+    { label: 'interface Name { ... }', insert: 'interface  {\n  \n}', kind: 'kw', detail: 'object shape contract' },
+    { label: 'type Name = ...', insert: 'type  = ', kind: 'kw', detail: 'type alias' },
+    { label: 'Promise<>', insert: 'Promise<>', kind: 'stl', detail: 'typed async promise' },
+    { label: 'Partial<>', insert: 'Partial<>', kind: 'stl', detail: 'optional keys utility' },
+    { label: 'Record<string, unknown>', insert: 'Record<string, unknown>', kind: 'stl', detail: 'dictionary map type' },
+    { label: 'console.log()', insert: 'console.log();', kind: 'fn', detail: 'log to console' },
+    { label: 'async function (): Promise<void>', insert: 'async function (): Promise<void> {\n  \n}', kind: 'snip', detail: 'typed async function' },
+    { label: 'export interface ', insert: 'export interface  {\n  \n}', kind: 'snip', detail: 'exported interface' }
   ],
   html: [
-    '<!DOCTYPE html>', '<html lang="th">', '<head>', '<body>', '<div class=""></div>',
-    '<script></script>', '<style></style>', '<button></button>', '<input type="text" />'
+    { label: '<!DOCTYPE html>', insert: '<!DOCTYPE html>\n<html lang="th">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Document</title>\n</head>\n<body>\n  \n</body>\n</html>', kind: 'snip', detail: 'HTML5 full boilerplate' },
+    { label: '<div class=""></div>', insert: '<div class=""></div>', kind: 'snip', detail: 'container block' },
+    { label: '<button type="button"></button>', insert: '<button type="button"></button>', kind: 'snip', detail: 'interactive button' },
+    { label: '<input type="text" />', insert: '<input type="text" placeholder="" />', kind: 'snip', detail: 'text input field' },
+    { label: '<script></script>', insert: '<script>\n  \n</script>', kind: 'snip', detail: 'inline JS script' },
+    { label: '<style></style>', insert: '<style>\n  \n</style>', kind: 'snip', detail: 'inline CSS rules' }
   ],
   rust: [
-    'fn main() {\n    \n}', 'println!("{}", );', 'let mut ', 'match  {\n    \n}'
+    { label: 'println!("{}", );', insert: 'println!("{}", );', kind: 'fn', detail: 'print formatted line' },
+    { label: 'fn main() { ... }', insert: 'fn main() {\n    \n}', kind: 'snip', detail: 'Rust entrypoint' },
+    { label: 'let mut ', insert: 'let mut ', kind: 'kw', detail: 'mutable binding' },
+    { label: 'match  { ... }', insert: 'match  {\n    _ => {}\n}', kind: 'snip', detail: 'pattern matching' },
+    { label: 'Result<T, E>', insert: 'Result<, >', kind: 'stl', detail: 'error handling enum' },
+    { label: 'Option<T>', insert: 'Option<>', kind: 'stl', detail: 'nullable value enum' }
   ],
   go: [
-    'package main', 'import "fmt"', 'func main() {\n\t\n}', 'fmt.Println()'
-  ],
-  java: [
-    'public class Main {\n    public static void main(String[] args) {\n        \n    }\n}',
-    'System.out.println();'
-  ],
-  csharp: [
-    'using System;', 'Console.WriteLine();', 'public class Program {\n    public static void Main() {\n        \n    }\n}'
-  ],
-  sql: [
-    'SELECT * FROM ', 'INSERT INTO  () VALUES ();', 'UPDATE  SET  WHERE ;', 'DELETE FROM  WHERE ;', 'CREATE TABLE  (\n  id INT PRIMARY KEY\n);'
-  ],
-  bash: [
-    '#!/bin/bash', 'echo ""', 'if [  ]; then\n  \nfi', 'for item in ; do\n  \ndone'
+    { label: 'fmt.Println()', insert: 'fmt.Println()', kind: 'fn', detail: 'print line' },
+    { label: 'fmt.Printf("\\n", )', insert: 'fmt.Printf("", )', kind: 'fn', detail: 'formatted print' },
+    { label: 'package main', insert: 'package main\n\nimport "fmt"\n\nfunc main() {\n\t\n}', kind: 'snip', detail: 'Go executable template' },
+    { label: 'func () { ... }', insert: 'func () {\n\t\n}', kind: 'snip', detail: 'function declaration' },
+    { label: 'if err != nil { return err }', insert: 'if err != nil {\n\treturn err\n}', kind: 'snip', detail: 'idiomatic error check' }
   ]
 };
 
@@ -363,9 +461,14 @@ export default function App() {
     return () => clearInterval(id);
   }, [pentestRunning, auditReport]);
 
+  // === Floating VS Code-Style IntelliSense State & Refs ===
   const editorRef = useRef(null);
+  const editorContainerRef = useRef(null);
+  const mirrorRef = useRef(null);
   const [suggestions, setSuggestions] = useState([]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
   const [wordRange, setWordRange] = useState({ start: 0, end: 0 });
+  const [popupPos, setPopupPos] = useState({ top: 32, left: 16, width: 290, flipUp: false });
 
   const setCursorSafely = useCallback((pos) => {
     requestAnimationFrame(() => {
@@ -384,42 +487,121 @@ export default function App() {
     setIdleSecondsLeft(IDLE_PUSH_SECONDS);
   };
 
+  const measurePopupCoordinates = useCallback((text, anchorPos) => {
+    const mirror = mirrorRef.current;
+    const container = editorContainerRef.current;
+    const textarea = editorRef.current;
+    if (!mirror || !container || !textarea) return;
+
+    mirror.textContent = text.slice(0, anchorPos);
+    const marker = document.createElement('span');
+    marker.textContent = '\u200b';
+    mirror.appendChild(marker);
+
+    const rawTop = marker.offsetTop - textarea.scrollTop;
+    const rawLeft = marker.offsetLeft - textarea.scrollLeft;
+    const lineHeight = 24; // leading-6 (1.5rem = 24px)
+    const popupWidth = Math.min(315, Math.max(220, container.clientWidth - 20));
+    const popupMaxHeight = 245;
+
+    const clampedLeft = Math.max(8, Math.min(rawLeft, container.clientWidth - popupWidth - 8));
+    const spaceBelow = container.clientHeight - (rawTop + lineHeight);
+    const flipUp = spaceBelow < popupMaxHeight && rawTop > popupMaxHeight;
+
+    setPopupPos({
+      top: flipUp ? Math.max(8, rawTop - 4) : rawTop + lineHeight + 2,
+      left: clampedLeft,
+      width: popupWidth,
+      flipUp
+    });
+  }, []);
+
   const updateSuggestions = useCallback((text, cursorPos, fileObj) => {
     if (!fileObj) {
       setSuggestions([]);
       return;
     }
+
     const before = text.slice(0, cursorPos);
-    const match = before.match(/([#<$a-zA-Z_][a-zA-Z0-9_.:-]*)$/);
-    if (!match || match[1].length < 2) {
+    // Match either member access (e.g. Serial.pr, std::co, obj->) or normal identifier/directive (1+ char)
+    const memberMatch = before.match(/([a-zA-Z_][a-zA-Z0-9_]*(?:\.|::|->)[a-zA-Z0-9_]*)$/);
+    const wordMatch = before.match(/([#<$a-zA-Z_][a-zA-Z0-9_:-]*)$/);
+    const activeMatch = memberMatch || wordMatch;
+
+    if (!activeMatch || activeMatch[1].length < 1) {
       setSuggestions([]);
       return;
     }
 
-    const prefix = match[1];
+    const prefix = activeMatch[1];
     const start = cursorPos - prefix.length;
     setWordRange({ start, end: cursorPos });
 
     const langObj = LANGUAGES.find((l) => l.id === fileObj.langId) || LANGUAGES[0];
-    const langKeywords = langObj?.keywords || [];
-    const langSnippets = LANGUAGE_SNIPPETS[fileObj.langId] || [];
-    const fileIdentifiers = Array.from(new Set(text.match(/[a-zA-Z_][a-zA-Z0-9_]{2,}/g) || []));
+    const richItems = LANGUAGE_INTELLISENSE[fileObj.langId] || [];
+    const kwItems = (langObj?.keywords || []).map((kw) => ({
+      label: kw,
+      insert: kw,
+      kind: 'kw',
+      detail: `${langObj.name} keyword`
+    }));
 
-    const pool = Array.from(new Set([...langSnippets, ...langKeywords, ...fileIdentifiers]));
-    const filtered = pool
-      .filter((item) => item.toLowerCase().startsWith(prefix.toLowerCase()) && item !== prefix)
-      .slice(0, 7);
+    // Collect identifiers across ALL open files in the workspace for cross-file IntelliSense
+    const workspaceIdSet = new Set();
+    files.forEach((f) => {
+      const ids = f.content.match(/[a-zA-Z_][a-zA-Z0-9_]{2,}/g) || [];
+      ids.forEach((id) => workspaceIdSet.add(id));
+    });
+    const varItems = Array.from(workspaceIdSet).map((id) => ({
+      label: id,
+      insert: id,
+      kind: 'var',
+      detail: 'workspace symbol'
+    }));
 
-    setSuggestions(filtered);
-  }, []);
+    // Deduplicate by insert text while keeping rich metadata first
+    const seen = new Set();
+    const pool = [];
+    for (const item of [...richItems, ...kwItems, ...varItems]) {
+      if (!seen.has(item.insert) && item.insert !== prefix) {
+        seen.add(item.insert);
+        pool.push(item);
+      }
+    }
 
-  const applySuggestion = (snippet) => {
+    const q = prefix.toLowerCase();
+    const startsWithMatches = [];
+    const containsMatches = [];
+
+    for (const item of pool) {
+      const hayLabel = item.label.toLowerCase();
+      const hayInsert = item.insert.toLowerCase();
+      if (hayLabel.startsWith(q) || hayInsert.startsWith(q)) {
+        startsWithMatches.push(item);
+      } else if (q.length >= 2 && (hayLabel.includes(q) || hayInsert.includes(q))) {
+        containsMatches.push(item);
+      }
+    }
+
+    const combined = [...startsWithMatches, ...containsMatches].slice(0, 12);
+    setSuggestions(combined);
+    setSelectedIdx(0);
+
+    if (combined.length > 0) {
+      measurePopupCoordinates(text, start);
+    }
+  }, [files, measurePopupCoordinates]);
+
+  const applySuggestion = (item) => {
     if (!activeFile) return;
+    const snippet = typeof item === 'string' ? item : item.insert;
     const before = activeFile.content.slice(0, wordRange.start);
     const after = activeFile.content.slice(wordRange.end);
     const nextCode = before + snippet + after;
     handleCodeChange(nextCode);
     setSuggestions([]);
+    setSelectedIdx(0);
+
     const emptyPairIdx = snippet.search(/\(\)|\{\}|\[\]|""|''|<>/);
     const nextCursor = emptyPairIdx !== -1
       ? wordRange.start + emptyPairIdx + 1
@@ -502,10 +684,27 @@ export default function App() {
     const start = el.selectionStart;
     const end = el.selectionEnd;
 
-    if ((e.key === 'Tab' || e.key === 'Enter') && suggestions.length > 0) {
-      e.preventDefault();
-      applySuggestion(suggestions[0]);
-      return;
+    if (suggestions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSelectedIdx((prev) => (prev + 1) % suggestions.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSelectedIdx((prev) => (prev - 1 + suggestions.length) % suggestions.length);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSuggestions([]);
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        applySuggestion(suggestions[selectedIdx] || suggestions[0]);
+        return;
+      }
     }
 
     if (e.key === 'Tab') {
@@ -954,7 +1153,10 @@ export default function App() {
                       files.map((f) => (
                         <div
                           key={f.id}
-                          onClick={() => setActiveFileId(f.id)}
+                          onClick={() => {
+                            setActiveFileId(f.id);
+                            setSuggestions([]);
+                          }}
                           className={`px-2.5 py-1.5 rounded flex items-center justify-between cursor-pointer ${
                             f.id === activeFileId ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'hover:bg-zinc-800/50'
                           }`}
@@ -1137,7 +1339,10 @@ export default function App() {
             {files.map((f) => (
               <button
                 key={f.id}
-                onClick={() => setActiveFileId(f.id)}
+                onClick={() => {
+                  setActiveFileId(f.id);
+                  setSuggestions([]);
+                }}
                 className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 ${
                   f.id === activeFileId ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
@@ -1151,25 +1356,110 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex-1 relative min-h-0 flex">
+          <div ref={editorContainerRef} className="flex-1 relative min-h-0 flex overflow-hidden">
             {activeFile ? (
-              <textarea
-                ref={editorRef}
-                value={activeFile.content}
-                onBeforeInput={handleEditorBeforeInput}
-                onKeyDown={handleEditorKeyDown}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const pos = e.target.selectionStart ?? val.length;
-                  handleCodeChange(val);
-                  updateSuggestions(val, pos, activeFile);
-                }}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                className="w-full h-full p-4 bg-transparent font-mono text-sm leading-6 resize-none focus:outline-none"
-                placeholder="เริ่มเขียนโค้ด... ระบบเติมคำอัตโนมัติ ปิดวงเล็บคู่ และสำรองออฟไลน์ทุก 7 วินาทีทำงานอัตโนมัติ"
-              />
+              <>
+                {/* Offscreen mirror matching textarea typography to track exact caret (x, y) */}
+                <div
+                  ref={mirrorRef}
+                  aria-hidden="true"
+                  className="pointer-events-none invisible absolute inset-0 overflow-hidden whitespace-pre-wrap break-words p-4 font-mono text-sm leading-6 tracking-normal"
+                />
+
+                <textarea
+                  ref={editorRef}
+                  value={activeFile.content}
+                  onBeforeInput={handleEditorBeforeInput}
+                  onKeyDown={handleEditorKeyDown}
+                  onScroll={() => {
+                    if (suggestions.length > 0) {
+                      measurePopupCoordinates(activeFile.content, wordRange.start);
+                    }
+                  }}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const pos = e.target.selectionStart ?? val.length;
+                    handleCodeChange(val);
+                    updateSuggestions(val, pos, activeFile);
+                  }}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="w-full h-full p-4 bg-transparent font-mono text-sm leading-6 tracking-normal resize-none focus:outline-none"
+                  placeholder="เริ่มเขียนโค้ด... พิมพ์ 1 ตัวอักษรขึ้นไปเพื่อเปิดหน้าต่าง IntelliSense ลอยใต้เคอร์เซอร์"
+                />
+
+                {/* Floating VS Code-style Multi-Item IntelliSense Popup at Caret */}
+                {suggestions.length > 0 && (
+                  <div
+                    style={{
+                      top: popupPos.top,
+                      left: popupPos.left,
+                      width: popupPos.width,
+                      transform: popupPos.flipUp ? 'translateY(-100%)' : 'none'
+                    }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    className={`absolute z-40 rounded-md border shadow-2xl overflow-hidden backdrop-blur-md ${
+                      dark
+                        ? 'bg-[#18181b]/95 border-zinc-700/90 text-zinc-100'
+                        : 'bg-white/95 border-zinc-300 text-zinc-900'
+                    }`}
+                  >
+                    <div className={`px-2.5 py-1 border-b ${borderCol} flex items-center justify-between text-[10px] text-zinc-400`}>
+                      <span>IntelliSense ({suggestions.length}) • Tab / แตะเลือก</span>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setSuggestions([])}
+                        className="hover:text-white p-0.5"
+                        title="ปิดหน้าต่างแนะนำ"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    <div className="max-h-52 overflow-y-auto divide-y divide-zinc-800/40">
+                      {suggestions.map((item, idx) => {
+                        const isSelected = idx === selectedIdx;
+                        const meta = KIND_META[item.kind] || KIND_META.var;
+                        return (
+                          <button
+                            key={`${item.insert}-${idx}`}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => applySuggestion(item)}
+                            className={`w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 transition ${
+                              isSelected
+                                ? 'bg-blue-600 text-white'
+                                : dark
+                                  ? 'hover:bg-zinc-800/90 text-zinc-100'
+                                  : 'hover:bg-zinc-100 text-zinc-900'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`px-1.5 py-0.2 rounded border text-[9px] font-mono uppercase shrink-0 ${
+                                  isSelected ? 'bg-white/20 text-white border-white/30' : meta.color
+                                }`}
+                              >
+                                {meta.badge}
+                              </span>
+                              <span className="font-mono text-xs truncate">{item.label}</span>
+                            </div>
+                            <span
+                              className={`text-[10px] truncate max-w-[105px] shrink-0 ${
+                                isSelected ? 'text-blue-100' : 'text-zinc-500'
+                              }`}
+                            >
+                              {item.detail}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="m-auto text-center space-y-3 p-6 max-w-md">
                 <div className="text-sm font-medium text-zinc-300">พร้อมเขียนโค้ด 24 ภาษา & เชื่อมต่อ GitHub จริง</div>
@@ -1193,23 +1483,6 @@ export default function App() {
               </div>
             )}
           </div>
-
-          {activeFile && suggestions.length > 0 && (
-            <div className={`px-2 py-1 border-t ${borderCol} flex items-center gap-1.5 overflow-x-auto shrink-0 bg-blue-950/30`}>
-              <span className="text-[11px] text-blue-400 font-medium shrink-0">เติมคำ:</span>
-              {suggestions.map((item, idx) => (
-                <button
-                  key={`${item}-${idx}`}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => applySuggestion(item)}
-                  className={`px-2 py-0.5 rounded border ${borderCol} bg-zinc-900 hover:bg-blue-600 hover:text-white text-zinc-100 font-mono text-xs shrink-0 transition`}
-                >
-                  {item.replace(/\n/g, ' ↵ ')}
-                </button>
-              ))}
-            </div>
-          )}
 
           <div className={`h-8 px-2 border-t ${borderCol} flex items-center gap-1 overflow-x-auto shrink-0 bg-zinc-900/30`}>
             {['{}', '()', '[]', '""', "''", '<>', ';', '=', ':', '=>', 'Tab'].map((sym) => (
