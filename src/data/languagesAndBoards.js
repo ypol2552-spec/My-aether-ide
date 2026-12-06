@@ -1,43 +1,76 @@
 export const LANGUAGES = [
-  { id: 'python', name: 'Python', ext: '.py', keywords: ['def', 'class', 'import', 'from', 'return', 'if', 'elif', 'else', 'for', 'while', 'try', 'except', 'async', 'await', 'with', 'as', 'print', 'input', 'True', 'False', 'None'], template: 'def main():\n    name = input("Enter node ID: ") or "NODE-01"\n    print(f"Telemetry active on {name}")\n\nif __name__ == "__main__":\n    main()\n' },
-  { id: 'micropython', name: 'MicroPython', ext: '.mpy.py', keywords: ['from', 'import', 'machine', 'Pin', 'ADC', 'PWM', 'UART', 'I2C', 'SPI', 'time', 'sleep_ms', 'def', 'while', 'True'], template: 'from machine import Pin\nimport time\n\nled = Pin(2, Pin.OUT)\nwhile True:\n    led.value(not led.value())\n    time.sleep_ms(500)\n' },
-  { id: 'cpp', name: 'C++', ext: '.cpp', keywords: ['#include', 'int', 'void', 'float', 'double', 'bool', 'char', 'auto', 'const', 'class', 'struct', 'namespace', 'std', 'cout', 'cin', 'return', 'if', 'else', 'for', 'while'], template: '#include <iostream>\n\nint main() {\n    std::cout << "AetherIDE C++ Runtime Ready" << std::endl;\n    return 0;\n}\n' },
-  { id: 'c', name: 'C', ext: '.c', keywords: ['#include', 'int', 'void', 'char', 'float', 'double', 'struct', 'typedef', 'const', 'static', 'printf', 'scanf', 'malloc', 'free', 'return', 'if', 'else', 'for', 'while'], template: '#include <stdio.h>\n\nint main(void) {\n    printf("Zero-Trust C Runtime\\n");\n    return 0;\n}\n' },
-  { id: 'rust', name: 'Rust', ext: '.rs', keywords: ['fn', 'let', 'mut', 'const', 'struct', 'enum', 'impl', 'trait', 'pub', 'use', 'mod', 'match', 'if', 'else', 'loop', 'while', 'for', 'return', 'println!'], template: 'fn main() {\n    let node = "ESP32-S3";\n    println!("Rust edge node initialized: {}", node);\n}\n' },
-  { id: 'go', name: 'Go', ext: '.go', keywords: ['package', 'import', 'func', 'var', 'const', 'type', 'struct', 'interface', 'map', 'chan', 'go', 'defer', 'return', 'if', 'else', 'for', 'range'], template: 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("Go microservice online")\n}\n' },
-  { id: 'typescript', name: 'TypeScript', ext: '.ts', keywords: ['const', 'let', 'function', 'interface', 'type', 'enum', 'class', 'export', 'import', 'async', 'await', 'return', 'if', 'else', 'try', 'catch'], template: 'interface Packet {\n  id: string;\n  encrypted: boolean;\n}\n\nconst pkt: Packet = { id: "AETHER-01", encrypted: true };\nconsole.log(pkt);\n' },
-  { id: 'javascript', name: 'JavaScript', ext: '.js', keywords: ['const', 'let', 'function', 'return', 'async', 'await', 'export', 'import', 'class', 'if', 'else', 'for', 'while', 'try', 'catch', 'console'], template: 'async function run() {\n  console.log("JS Sandbox Active");\n}\nrun();\n' },
-  { id: 'java', name: 'Java', ext: '.java', keywords: ['public', 'private', 'protected', 'class', 'interface', 'static', 'final', 'void', 'int', 'String', 'new', 'return', 'if', 'else', 'for', 'while'], template: 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Java VM Ready");\n    }\n}\n' },
-  { id: 'csharp', name: 'C#', ext: '.cs', keywords: ['using', 'namespace', 'public', 'private', 'class', 'static', 'void', 'int', 'string', 'var', 'async', 'await', 'return', 'if', 'else'], template: 'using System;\n\nclass Program {\n    static void Main() => Console.WriteLine("C# Runtime Active");\n}\n' },
-  { id: 'html', name: 'HTML/CSS', ext: '.html', keywords: ['<!DOCTYPE', '<html', '<head', '<body', '<div', '<style', '<script', 'display', 'flex', 'grid', 'background', 'color'], template: '<!DOCTYPE html>\n<html>\n<body style="background:#09090b;color:#fafafa;font-family:sans-serif;padding:24px;">\n  <h2>Opaque Sandbox Preview</h2>\n  <p>Isolated without allow-same-origin.</p>\n</body>\n</html>\n' },
-  { id: 'lua', name: 'Lua', ext: '.lua', keywords: ['local', 'function', 'end', 'if', 'then', 'else', 'elseif', 'for', 'while', 'do', 'return', 'print', 'require'], template: 'local function boot()\n  print("NodeMCU Lua Engine Ready")\nend\nboot()\n' },
-  { id: 'swift', name: 'Swift', ext: '.swift', keywords: ['import', 'func', 'let', 'var', 'struct', 'class', 'enum', 'guard', 'if', 'else', 'return', 'print'], template: 'import Foundation\nprint("Swift Runtime Ready")\n' },
-  { id: 'kotlin', name: 'Kotlin', ext: '.kt', keywords: ['fun', 'val', 'var', 'class', 'object', 'data', 'when', 'if', 'else', 'return', 'println'], template: 'fun main() {\n    println("Kotlin Edge Active")\n}\n' },
-  { id: 'dart', name: 'Dart', ext: '.dart', keywords: ['void', 'main', 'final', 'const', 'var', 'class', 'async', 'await', 'return', 'print'], template: 'void main() {\n  print("Dart VM Ready");\n}\n' },
-  { id: 'php', name: 'PHP', ext: '.php', keywords: ['<?php', 'function', 'class', 'public', 'private', 'return', 'if', 'else', 'foreach', 'echo'], template: '<?php\necho "PHP Worker Ready\n";\n' },
-  { id: 'ruby', name: 'Ruby', ext: '.rb', keywords: ['def', 'end', 'class', 'module', 'if', 'elsif', 'else', 'do', 'puts', 'require'], template: 'def start\n  puts "Ruby Runtime Ready"\nend\nstart\n' },
-  { id: 'sql', name: 'SQL', ext: '.sql', keywords: ['SELECT', 'FROM', 'WHERE', 'INSERT', 'INTO', 'UPDATE', 'DELETE', 'CREATE', 'TABLE', 'JOIN', 'ORDER', 'BY'], template: 'SELECT id, device_name, created_at FROM telemetry_logs ORDER BY created_at DESC LIMIT 10;\n' },
-  { id: 'bash', name: 'Shell / Bash', ext: '.sh', keywords: ['#!/bin/bash', 'echo', 'export', 'if', 'then', 'fi', 'for', 'do', 'done', 'curl', 'grep'], template: '#!/bin/bash\necho "Zero-Trust Shell Ready"\n' },
-  { id: 'zig', name: 'Zig', ext: '.zig', keywords: ['const', 'var', 'pub', 'fn', 'struct', 'enum', 'return', 'if', 'else', 'while', 'for'], template: 'const std = @import("std");\npub fn main() void {\n    std.debug.print("Zig Native Ready\\n", .{});\n}\n' },
-  { id: 'solidity', name: 'Solidity', ext: '.sol', keywords: ['pragma', 'solidity', 'contract', 'function', 'public', 'external', 'view', 'pure', 'returns', 'address', 'uint256'], template: '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n\ncontract VaultGuard {\n    address public owner;\n    constructor() { owner = msg.sender; }\n}\n' },
-  { id: 'asm', name: 'Assembly (ARM/x86)', ext: '.s', keywords: ['.global', '.text', '.data', 'mov', 'add', 'sub', 'ldr', 'str', 'cmp', 'jmp', 'ret'], template: '.global _start\n.text\n_start:\n    mov r0, #1\n    bx lr\n' },
-  { id: 'yaml', name: 'YAML', ext: '.yml', keywords: ['name', 'on', 'jobs', 'steps', 'uses', 'run', 'env', 'version'], template: 'service: aether-edge\nsecurity:\n  zero_trust: true\n  idle_push_minutes: 5\n' },
-  { id: 'json', name: 'JSON', ext: '.json', keywords: ['true', 'false', 'null'], template: '{\n  "project": "aether-workspace",\n  "zeroTrust": true\n}\n' }
+  {
+    id: 'cpp',
+    name: 'C++ (Arduino / ESP-IDF)',
+    ext: '.cpp',
+    keywords: ['void', 'int', 'float', 'double', 'bool', 'char', 'const', 'if', 'else', 'for', 'while', 'return', 'pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'Serial', 'delay', 'millis'],
+    template: `#include <Arduino.h>\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(2, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(2, HIGH);\n  delay(500);\n  digitalWrite(2, LOW);\n  delay(500);\n}\n`
+  },
+  {
+    id: 'micropython',
+    name: 'MicroPython (ESP32 / Pico)',
+    ext: '.py',
+    keywords: ['from', 'import', 'def', 'class', 'if', 'elif', 'else', 'for', 'while', 'True', 'False', 'None', 'Pin', 'ADC', 'PWM', 'time'],
+    template: `from machine import Pin\nimport time\n\nled = Pin(2, Pin.OUT)\n\nwhile True:\n    led.value(1)\n    time.sleep(0.5)\n    led.value(0)\n    time.sleep(0.5)\n`
+  },
+  {
+    id: 'python',
+    name: 'Python 3',
+    ext: '.py',
+    keywords: ['def', 'class', 'if', 'elif', 'else', 'for', 'while', 'return', 'import', 'from', 'print', 'input', 'len', 'range'],
+    template: `def main():\n    print("Hello AetherIDE!")\n\nif __name__ == "__main__":\n    main()\n`
+  },
+  {
+    id: 'html',
+    name: 'HTML5 Web Page',
+    ext: '.html',
+    keywords: ['<!DOCTYPE html>', '<html>', '<head>', '<body>', '<div>', '<canvas>', '<button>', '<script>', '<style>'],
+    template: `<!DOCTYPE html>\n<html lang="th">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Aether Live App</title>\n</head>\n<body>\n  <h1>สวัสดี AetherIDE</h1>\n</body>\n</html>\n`
+  },
+  {
+    id: 'css',
+    name: 'CSS3 Stylesheet',
+    ext: '.css',
+    keywords: ['display', 'flex', 'grid', 'color', 'background', 'border', 'padding', 'margin', '@keyframes'],
+    template: `body {\n  background: #09090b;\n  color: #f4f4f5;\n  font-family: system-ui, sans-serif;\n}\n`
+  },
+  {
+    id: 'javascript',
+    name: 'JavaScript (ES2026)',
+    ext: '.js',
+    keywords: ['const', 'let', 'function', 'return', 'async', 'await', 'fetch', 'document', 'window', 'console'],
+    template: `console.log("AetherIDE JS Ready");\n`
+  },
+  {
+    id: 'c',
+    name: 'Embedded C',
+    ext: '.c',
+    keywords: ['int', 'void', 'char', 'float', 'if', 'else', 'for', 'while', 'return', 'printf', 'sizeof'],
+    template: `#include <stdio.h>\n\nint main(void) {\n    printf("Hello Embedded C\\n");\n    return 0;\n}\n`
+  }
 ];
 
 export const HARDWARE_BOARDS = [
-  { id: 'esp32', name: 'ESP32 DevKit V1', mcu: 'Xtensa LX6 Dual-Core', defaultBaud: 921600, protocol: 'esptool-serial' },
-  { id: 'esp32s3', name: 'ESP32-S3 DevKitC', mcu: 'Xtensa LX7 + AI Vector', defaultBaud: 921600, protocol: 'esptool-serial' },
-  { id: 'esp32c3', name: 'ESP32-C3 SuperMini', mcu: 'RISC-V Single-Core', defaultBaud: 460800, protocol: 'esptool-serial' },
-  { id: 'esp32c6', name: 'ESP32-C6 WiFi 6', mcu: 'RISC-V + Zigbee/Thread', defaultBaud: 921600, protocol: 'esptool-serial' },
-  { id: 'esp8266', name: 'ESP8266 NodeMCU', mcu: 'Tensilica L106 80MHz', defaultBaud: 115200, protocol: 'esptool-serial' },
-  { id: 'uno', name: 'Arduino Uno R3', mcu: 'ATmega328P 16MHz', defaultBaud: 115200, protocol: 'stk500v1' },
-  { id: 'nano', name: 'Arduino Nano', mcu: 'ATmega328P Old/New BL', defaultBaud: 57600, protocol: 'stk500v1' },
-  { id: 'mega', name: 'Arduino Mega 2560', mcu: 'ATmega2560 256KB', defaultBaud: 115200, protocol: 'stk500v2' },
-  { id: 'unor4', name: 'Arduino Uno R4 WiFi', mcu: 'Renesas RA4M1 + ESP32-S3', defaultBaud: 115200, protocol: 'bossac' },
-  { id: 'rp2040', name: 'Raspberry Pi Pico (RP2040)', mcu: 'Dual ARM Cortex-M0+', defaultBaud: 115200, protocol: 'uf2-raw-repl' },
-  { id: 'rp2350', name: 'Raspberry Pi Pico 2 (RP2350)', mcu: 'Dual Cortex-M33 / RISC-V', defaultBaud: 115200, protocol: 'uf2-raw-repl' },
-  { id: 'stm32', name: 'STM32F103 BluePill', mcu: 'ARM Cortex-M3 72MHz', defaultBaud: 115200, protocol: 'stm32-uart' },
-  { id: 'teensy41', name: 'Teensy 4.1', mcu: 'ARM Cortex-M7 600MHz', defaultBaud: 115200, protocol: 'halfkay-usb' },
-  { id: 'nrf52', name: 'nRF52840 Dongle / XIAO', mcu: 'ARM Cortex-M4F BLE 5.3', defaultBaud: 115200, protocol: 'nrfutil-dfu' }
+  // Flagship Multi-Pin ESP32-S3 Dev Modules
+  { id: 'esp32s3-devkitc1', name: 'ESP32-S3 Dev Module (DevKitC-1 N16R8 • 44 ขา)', defaultBaud: 921600 },
+  { id: 'esp32s3-devkitm', name: 'ESP32-S3-DevKitM-1 (Mini Module)', defaultBaud: 921600 },
+  { id: 'xiao-esp32s3', name: 'Seeed Studio XIAO ESP32S3', defaultBaud: 921600 },
+  // Other ESP32 / ESP8266 Variants
+  { id: 'esp32-devkitv1', name: 'ESP32 DevKit V1 (38 ขา)', defaultBaud: 921600 },
+  { id: 'esp32-s2', name: 'ESP32-S2 Saola-1 (43 ขา)', defaultBaud: 921600 },
+  { id: 'esp32-c3', name: 'ESP32-C3 SuperMini (RISC-V)', defaultBaud: 460800 },
+  { id: 'esp32-c6', name: 'ESP32-C6 DevKitC (Wi-Fi 6 + Zigbee)', defaultBaud: 921600 },
+  { id: 'esp32-cam', name: 'ESP32-CAM (AI-Thinker OV2640)', defaultBaud: 115200 },
+  { id: 'esp8266-nodemcu', name: 'ESP8266 NodeMCU V3', defaultBaud: 115200 },
+  // Arduino Family
+  { id: 'arduino-mega2560', name: 'Arduino Mega 2560 Rev3 (54 ขา)', defaultBaud: 115200 },
+  { id: 'arduino-uno-r4', name: 'Arduino Uno R4 WiFi (RA4M1 + ESP32-S3)', defaultBaud: 115200 },
+  { id: 'arduino-uno-r3', name: 'Arduino Uno R3 (ATmega328P)', defaultBaud: 115200 },
+  { id: 'arduino-nano', name: 'Arduino Nano (ATmega328P)', defaultBaud: 57600 },
+  // Raspberry Pi Pico, Teensy & STM32
+  { id: 'pico-w', name: 'Raspberry Pi Pico W (RP2040 + Wi-Fi)', defaultBaud: 115200 },
+  { id: 'pico-2', name: 'Raspberry Pi Pico 2 (RP2350 Dual)', defaultBaud: 115200 },
+  { id: 'teensy-41', name: 'Teensy 4.1 (ARM Cortex-M7 600MHz)', defaultBaud: 921600 },
+  { id: 'stm32-blackpill', name: 'STM32F411 BlackPill (ARM Cortex-M4)', defaultBaud: 115200 },
+  { id: 'stm32-bluepill', name: 'STM32F103 BluePill', defaultBaud: 115200 }
 ];
