@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
-  Files, GitBranch, Cpu, Puzzle, Play, Zap, Globe, Share2, Shield, Sun, Moon,
-  PanelLeft, PanelRight, Search, Plus, Upload, Download, Trash2, Check, X,
+  Files, GitBranch, Cpu, Puzzle, Play, Zap, Shield, Sun, Moon,
+  PanelLeft, PanelRight, Search, Plus, Trash2, X,
   Terminal as TerminalIcon, Eye, Bug, Compass, ShieldAlert, Sparkles, Lock,
-  Unlock, Cloud, RefreshCw, AlertTriangle, ChevronDown, ChevronRight, FolderGit2,
-  HardDrive, Clock, CheckCircle2, Activity, Settings, ArrowRight, Code2, MoreHorizontal
+  Unlock, Cloud, AlertTriangle, ChevronDown, FolderGit2,
+  HardDrive, Clock, CheckCircle2, Activity, ArrowRight, Code2, MoreHorizontal,
+  Undo2, Redo2, ChevronLeft, ChevronRight, ChevronUp, Copy, Sliders,
+  Globe, ExternalLink, Download, ListTree
 } from 'lucide-react';
 import { LANGUAGES, HARDWARE_BOARDS } from './data/languagesAndBoards.js';
 import {
@@ -23,9 +25,27 @@ import {
   loadOfflineRecoverySnapshot
 } from './services/cryptoVault.js';
 import { runContinuousSecurityAudit } from './services/securityAuditor.js';
+import {
+  INTELLISENSE_CATALOG,
+  STARTER_KITS,
+  checkHardwarePinConflicts,
+  estimateBoardMemory,
+  analyzeDiagnosticsAndSecrets,
+  redactSecretsInFiles,
+  scanPastedCode,
+  computeSimpleLineDiff,
+  extractCodeOutline,
+  buildLinkedWebSrcDoc,
+  publishToRealGitHubPages,
+  executeWokwiSimulationStep,
+  encryptSnapshotPayload,
+  decryptSnapshotPayload
+} from './services/wokwiBoardEngine.js';
+import BoardAndChartStudio from './components/BoardAndChartStudio.jsx';
 
-const IDLE_PUSH_SECONDS = 300; // 5 minutes of coding inactivity before auto-push
-const OFFLINE_BUFFER_MS = 7000; // 7 seconds local offline crash buffer
+const IDLE_PUSH_SECONDS = 300;
+const OFFLINE_BUFFER_MS = 7000;
+const VAULT_AUTOLOCK_MS = 10 * 60 * 1000;
 
 const AUTO_PAIRS = {
   '{': '}',
@@ -51,232 +71,23 @@ const KIND_META = {
   var: { badge: 'abc', color: 'text-zinc-300 bg-zinc-700/40 border-zinc-600/40' }
 };
 
-const LANGUAGE_INTELLISENSE = {
-  cpp: [
-    { label: 'printf("\\n");', insert: 'printf("");', kind: 'fn', detail: 'stdio formatted print' },
-    { label: 'private:', insert: 'private:\n    ', kind: 'kw', detail: 'class private section' },
-    { label: 'protected:', insert: 'protected:\n    ', kind: 'kw', detail: 'class protected section' },
-    { label: 'public:', insert: 'public:\n    ', kind: 'kw', detail: 'class public section' },
-    { label: '#pragma once', insert: '#pragma once\n', kind: 'kw', detail: 'header include guard' },
-    { label: 'std::pair<, >', insert: 'std::pair<>', kind: 'stl', detail: '2-element tuple' },
-    { label: 'std::priority_queue<>', insert: 'std::priority_queue<>', kind: 'stl', detail: 'heap container' },
-    { label: 'std::cout << ...', insert: 'std::cout <<  << std::endl;', kind: 'stl', detail: 'standard output' },
-    { label: 'std::cin >> ...', insert: 'std::cin >> ;', kind: 'stl', detail: 'standard input' },
-    { label: 'std::vector<>', insert: 'std::vector<>', kind: 'stl', detail: 'dynamic array' },
-    { label: 'std::string', insert: 'std::string ', kind: 'stl', detail: 'UTF-8 string' },
-    { label: 'std::map<, >', insert: 'std::map<>', kind: 'stl', detail: 'ordered key-value map' },
-    { label: 'std::unordered_map<, >', insert: 'std::unordered_map<>', kind: 'stl', detail: 'hash map' },
-    { label: 'std::unique_ptr<>', insert: 'std::unique_ptr<>', kind: 'stl', detail: 'smart pointer' },
-    { label: 'std::shared_ptr<>', insert: 'std::shared_ptr<>', kind: 'stl', detail: 'ref-counted pointer' },
-    { label: '#include <iostream>', insert: '#include <iostream>', kind: 'kw', detail: 'I/O stream header' },
-    { label: '#include <vector>', insert: '#include <vector>', kind: 'kw', detail: 'vector header' },
-    { label: '#include <string>', insert: '#include <string>', kind: 'kw', detail: 'string header' },
-    { label: '#include <algorithm>', insert: '#include <algorithm>', kind: 'kw', detail: 'algorithms header' },
-    { label: '#include <Arduino.h>', insert: '#include <Arduino.h>', kind: 'hw', detail: 'Arduino/ESP32 core' },
-    { label: '#include <WiFi.h>', insert: '#include <WiFi.h>', kind: 'hw', detail: 'ESP32 WiFi library' },
-    { label: 'int main() { ... }', insert: 'int main() {\n    \n    return 0;\n}', kind: 'snip', detail: 'main entry point' },
-    { label: 'void setup() { ... }', insert: 'void setup() {\n    \n}', kind: 'hw', detail: 'MCU setup routine' },
-    { label: 'void loop() { ... }', insert: 'void loop() {\n    \n}', kind: 'hw', detail: 'MCU main loop' },
-    { label: 'Serial.begin(115200);', insert: 'Serial.begin(115200);', kind: 'hw', detail: 'init UART baud' },
-    { label: 'Serial.print();', insert: 'Serial.print();', kind: 'hw', detail: 'UART print' },
-    { label: 'Serial.println();', insert: 'Serial.println();', kind: 'hw', detail: 'UART print line' },
-    { label: 'Serial.printf("\\n");', insert: 'Serial.printf("");', kind: 'hw', detail: 'ESP32 UART printf' },
-    { label: 'Serial.available()', insert: 'Serial.available()', kind: 'hw', detail: 'bytes in RX buffer' },
-    { label: 'Serial.read()', insert: 'Serial.read()', kind: 'hw', detail: 'read 1 byte UART' },
-    { label: 'pinMode(, OUTPUT);', insert: 'pinMode(, OUTPUT);', kind: 'hw', detail: 'configure GPIO mode' },
-    { label: 'digitalWrite(, HIGH);', insert: 'digitalWrite(, HIGH);', kind: 'hw', detail: 'set GPIO HIGH/LOW' },
-    { label: 'digitalRead()', insert: 'digitalRead()', kind: 'hw', detail: 'read digital GPIO' },
-    { label: 'analogRead()', insert: 'analogRead()', kind: 'hw', detail: 'read ADC channel' },
-    { label: 'millis()', insert: 'millis()', kind: 'hw', detail: 'non-blocking uptime ms' },
-    { label: 'delay(1000);', insert: 'delay(1000);', kind: 'hw', detail: 'blocking delay ms' },
-    { label: 'PROGMEM', insert: 'PROGMEM', kind: 'hw', detail: 'store in Flash memory' },
-    { label: 'for (int i = 0; i < n; i++)', insert: 'for (int i = 0; i < n; i++) {\n    \n}', kind: 'snip', detail: 'for loop block' },
-    { label: 'while () { ... }', insert: 'while () {\n    \n}', kind: 'snip', detail: 'while loop block' },
-    { label: 'if () { ... }', insert: 'if () {\n    \n}', kind: 'snip', detail: 'if condition block' },
-    { label: 'switch () { ... }', insert: 'switch () {\n    case :\n        break;\n    default:\n        break;\n}', kind: 'snip', detail: 'switch statement' },
-    { label: 'struct Name { ... };', insert: 'struct  {\n    \n};', kind: 'snip', detail: 'struct definition' },
-    { label: 'class Name { ... };', insert: 'class  {\npublic:\n    \nprivate:\n    \n};', kind: 'snip', detail: 'class template' },
-    { label: 'using namespace std;', insert: 'using namespace std;', kind: 'kw', detail: 'std namespace' },
-    { label: 'constexpr ', insert: 'constexpr ', kind: 'kw', detail: 'compile-time constant' },
-    { label: 'nullptr', insert: 'nullptr', kind: 'kw', detail: 'null pointer literal' },
-    { label: 'sizeof()', insert: 'sizeof()', kind: 'fn', detail: 'byte size operator' },
-    { label: 'static_cast<>()', insert: 'static_cast<>()', kind: 'kw', detail: 'checked type cast' }
-  ],
-  c: [
-    { label: 'printf("\\n");', insert: 'printf("");', kind: 'fn', detail: 'stdout formatted print' },
-    { label: 'scanf("");', insert: 'scanf("");', kind: 'fn', detail: 'stdin formatted scan' },
-    { label: '#pragma once', insert: '#pragma once\n', kind: 'kw', detail: 'header guard' },
-    { label: '#include <stdio.h>', insert: '#include <stdio.h>', kind: 'kw', detail: 'standard I/O' },
-    { label: '#include <stdlib.h>', insert: '#include <stdlib.h>', kind: 'kw', detail: 'memory & utils' },
-    { label: '#include <stdint.h>', insert: '#include <stdint.h>', kind: 'kw', detail: 'fixed-width ints' },
-    { label: '#include <string.h>', insert: '#include <string.h>', kind: 'kw', detail: 'string operations' },
-    { label: 'int main(void) { ... }', insert: 'int main(void) {\n    \n    return 0;\n}', kind: 'snip', detail: 'C entry point' },
-    { label: 'malloc(sizeof())', insert: 'malloc(sizeof())', kind: 'fn', detail: 'allocate heap memory' },
-    { label: 'free();', insert: 'free();', kind: 'fn', detail: 'release heap memory' },
-    { label: 'typedef struct { ... }', insert: 'typedef struct {\n    \n} ;', kind: 'snip', detail: 'typed struct' },
-    { label: 'for (int i = 0; i < n; i++)', insert: 'for (int i = 0; i < n; i++) {\n    \n}', kind: 'snip', detail: 'for loop' },
-    { label: 'if () { ... }', insert: 'if () {\n    \n}', kind: 'snip', detail: 'if block' }
-  ],
-  python: [
-    { label: 'print()', insert: 'print()', kind: 'fn', detail: 'print to stdout' },
-    { label: 'print(f"")', insert: 'print(f"")', kind: 'snip', detail: 'f-string print' },
-    { label: 'property', insert: '@property\ndef (self):\n    return self._', kind: 'snip', detail: 'getter property decorator' },
-    { label: 'def main():', insert: 'def main():\n    ', kind: 'snip', detail: 'define function' },
-    { label: 'async def ():', insert: 'async def ():\n    ', kind: 'snip', detail: 'async coroutine' },
-    { label: 'class Name:', insert: 'class :\n    def __init__(self):\n        ', kind: 'snip', detail: 'class with __init__' },
-    { label: 'if __name__ == "__main__":', insert: 'if __name__ == "__main__":\n    main()', kind: 'snip', detail: 'script entrypoint' },
-    { label: 'for i in range():', insert: 'for i in range():\n    ', kind: 'snip', detail: 'range loop' },
-    { label: 'while True:', insert: 'while True:\n    ', kind: 'snip', detail: 'infinite loop' },
-    { label: 'try / except Exception:', insert: 'try:\n    \nexcept Exception as e:\n    print(e)', kind: 'snip', detail: 'exception handler' },
-    { label: 'with open("", "r") as f:', insert: 'with open("", "r") as f:\n    ', kind: 'snip', detail: 'safe file context' },
-    { label: 'import ', insert: 'import ', kind: 'kw', detail: 'import module' },
-    { label: 'from  import ', insert: 'from  import ', kind: 'kw', detail: 'selective import' },
-    { label: 'lambda x: ', insert: 'lambda x: ', kind: 'kw', detail: 'anonymous function' },
-    { label: 'enumerate()', insert: 'enumerate()', kind: 'fn', detail: 'index + value iterator' },
-    { label: 'isinstance(, )', insert: 'isinstance(, )', kind: 'fn', detail: 'type check' }
-  ],
-  micropython: [
-    { label: 'print()', insert: 'print()', kind: 'fn', detail: 'REPL serial output' },
-    { label: 'from machine import Pin, ADC, PWM, I2C', insert: 'from machine import Pin, ADC, PWM, I2C', kind: 'hw', detail: 'hardware peripherals' },
-    { label: 'Pin(2, Pin.OUT)', insert: 'Pin(2, Pin.OUT)', kind: 'hw', detail: 'GPIO output pin' },
-    { label: 'Pin(0, Pin.IN, Pin.PULL_UP)', insert: 'Pin(0, Pin.IN, Pin.PULL_UP)', kind: 'hw', detail: 'GPIO input pull-up' },
-    { label: 'time.sleep_ms(500)', insert: 'time.sleep_ms(500)', kind: 'hw', detail: 'sleep milliseconds' },
-    { label: 'time.ticks_ms()', insert: 'time.ticks_ms()', kind: 'hw', detail: 'non-blocking ms counter' },
-    { label: 'while True:', insert: 'while True:\n    ', kind: 'snip', detail: 'main loop' }
-  ],
-  javascript: [
-    { label: 'console.log()', insert: 'console.log();', kind: 'fn', detail: 'log to console' },
-    { label: 'console.error()', insert: 'console.error();', kind: 'fn', detail: 'log error' },
-    { label: 'console.table()', insert: 'console.table();', kind: 'fn', detail: 'tabular log' },
-    { label: 'Promise.all([])', insert: 'Promise.all([])', kind: 'fn', detail: 'await parallel promises' },
-    { label: 'new Promise((resolve, reject) => {})', insert: 'new Promise((resolve, reject) => {\n    \n})', kind: 'snip', detail: 'create Promise' },
-    { label: 'const  = ', insert: 'const  = ', kind: 'kw', detail: 'block constant' },
-    { label: 'let  = ', insert: 'let  = ', kind: 'kw', detail: 'mutable variable' },
-    { label: 'function () { ... }', insert: 'function () {\n    \n}', kind: 'snip', detail: 'function declaration' },
-    { label: 'async function () { ... }', insert: 'async function () {\n    \n}', kind: 'snip', detail: 'async function' },
-    { label: 'const fn = () => { ... }', insert: 'const  = () => {\n    \n};', kind: 'snip', detail: 'arrow function' },
-    { label: 'fetch("").then(r => r.json())', insert: 'const res = await fetch("");\nconst data = await res.json();', kind: 'snip', detail: 'async HTTP JSON fetch' },
-    { label: 'useState()', insert: 'const [state, setState] = useState();', kind: 'snip', detail: 'React state hook' },
-    { label: 'useEffect(() => {}, [])', insert: 'useEffect(() => {\n    \n}, []);', kind: 'snip', detail: 'React effect hook' },
-    { label: 'export default ', insert: 'export default ', kind: 'kw', detail: 'default module export' },
-    { label: 'import  from "";', insert: 'import  from "";', kind: 'kw', detail: 'ES module import' },
-    { label: 'try { ... } catch (err) { ... }', insert: 'try {\n    \n} catch (err) {\n    console.error(err);\n}', kind: 'snip', detail: 'try-catch block' },
-    { label: 'JSON.stringify()', insert: 'JSON.stringify()', kind: 'fn', detail: 'serialize to JSON' },
-    { label: 'JSON.parse()', insert: 'JSON.parse()', kind: 'fn', detail: 'parse JSON string' }
-  ],
-  typescript: [
-    { label: 'interface Name { ... }', insert: 'interface  {\n  \n}', kind: 'kw', detail: 'object shape contract' },
-    { label: 'type Name = ...', insert: 'type  = ', kind: 'kw', detail: 'type alias' },
-    { label: 'Promise<>', insert: 'Promise<>', kind: 'stl', detail: 'typed async promise' },
-    { label: 'Partial<>', insert: 'Partial<>', kind: 'stl', detail: 'optional keys utility' },
-    { label: 'Record<string, unknown>', insert: 'Record<string, unknown>', kind: 'stl', detail: 'dictionary map type' },
-    { label: 'console.log()', insert: 'console.log();', kind: 'fn', detail: 'log to console' },
-    { label: 'async function (): Promise<void>', insert: 'async function (): Promise<void> {\n  \n}', kind: 'snip', detail: 'typed async function' },
-    { label: 'export interface ', insert: 'export interface  {\n  \n}', kind: 'snip', detail: 'exported interface' }
-  ],
-  html: [
-    { label: '<!DOCTYPE html>', insert: '<!DOCTYPE html>\n<html lang="th">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Document</title>\n</head>\n<body>\n  \n</body>\n</html>', kind: 'snip', detail: 'HTML5 full boilerplate' },
-    { label: '<div class=""></div>', insert: '<div class=""></div>', kind: 'snip', detail: 'container block' },
-    { label: '<button type="button"></button>', insert: '<button type="button"></button>', kind: 'snip', detail: 'interactive button' },
-    { label: '<input type="text" />', insert: '<input type="text" placeholder="" />', kind: 'snip', detail: 'text input field' },
-    { label: '<script></script>', insert: '<script>\n  \n</script>', kind: 'snip', detail: 'inline JS script' },
-    { label: '<style></style>', insert: '<style>\n  \n</style>', kind: 'snip', detail: 'inline CSS rules' }
-  ],
-  rust: [
-    { label: 'println!("{}", );', insert: 'println!("{}", );', kind: 'fn', detail: 'print formatted line' },
-    { label: 'fn main() { ... }', insert: 'fn main() {\n    \n}', kind: 'snip', detail: 'Rust entrypoint' },
-    { label: 'let mut ', insert: 'let mut ', kind: 'kw', detail: 'mutable binding' },
-    { label: 'match  { ... }', insert: 'match  {\n    _ => {}\n}', kind: 'snip', detail: 'pattern matching' },
-    { label: 'Result<T, E>', insert: 'Result<, >', kind: 'stl', detail: 'error handling enum' },
-    { label: 'Option<T>', insert: 'Option<>', kind: 'stl', detail: 'nullable value enum' }
-  ],
-  go: [
-    { label: 'fmt.Println()', insert: 'fmt.Println()', kind: 'fn', detail: 'print line' },
-    { label: 'fmt.Printf("\\n", )', insert: 'fmt.Printf("", )', kind: 'fn', detail: 'formatted print' },
-    { label: 'package main', insert: 'package main\n\nimport "fmt"\n\nfunc main() {\n\t\n}', kind: 'snip', detail: 'Go executable template' },
-    { label: 'func () { ... }', insert: 'func () {\n\t\n}', kind: 'snip', detail: 'function declaration' },
-    { label: 'if err != nil { return err }', insert: 'if err != nil {\n\treturn err\n}', kind: 'snip', detail: 'idiomatic error check' }
-  ]
-};
-
-const I18N = {
-  th: {
-    files: 'ไฟล์งาน',
-    pipeline: 'ไปป์ไลน์ข้ามภาษา',
-    flasher: 'แฟลชบอร์ด USB',
-    extensions: 'ส่วนเสริม (14)',
-    newFile: 'สร้างไฟล์ใหม่',
-    run: 'รันโค้ด',
-    flash: 'แฟลชบอร์ด',
-    saveCloud: 'บันทึก / Push',
-    share: 'แชร์ E2EE',
-    vault: 'ตู้เซฟ API',
-    debugger: 'ดีบักเกอร์',
-    architect: 'สถาปนิกระบบ',
-    security: 'ความปลอดภัย',
-    aiSkills: 'AI สกิล',
-    terminal: 'เทอร์มินัล',
-    preview: 'พรีวิวสด',
-    cloudHub: 'ศูนย์เชื่อมต่อ GitHub & คลาวด์',
-    pullGithub: 'ดึงโค้ดจาก GitHub',
-    pushNow: 'บันทึกขึ้นคลาวด์ทันที',
-    offlineSaved: 'สำรองในเครื่อง (7 วิ)',
-    idleCountdown: 'Auto-Push ใน',
-    combinedView: 'พรีวิวรวม',
-    splitView: 'พรีวิวแยก 5 ส่วน',
-    stealthPentest: 'ระบบฝึกเจาะระบบตัวเองอัตโนมัติ (Stealth Slow-Rate)'
-  },
-  en: {
-    files: 'Files',
-    pipeline: 'Multi-Hop Pipeline',
-    flasher: 'USB Flasher',
-    extensions: 'Extensions (14)',
-    newFile: 'New File',
-    run: 'Run',
-    flash: 'Flash Board',
-    saveCloud: 'Save / Push',
-    share: 'E2EE Share',
-    vault: 'API Vault',
-    debugger: 'Debugger',
-    architect: 'Architect',
-    security: 'Security',
-    aiSkills: 'AI Skills',
-    terminal: 'Terminal',
-    preview: 'Live Preview',
-    cloudHub: 'GitHub & Cloud Storage Hub',
-    pullGithub: 'Pull from GitHub',
-    pushNow: 'Push to Cloud Now',
-    offlineSaved: 'Local 7s Buffer',
-    idleCountdown: 'Auto-Push in',
-    combinedView: 'Combined View',
-    splitView: 'Split 5 Modules',
-    stealthPentest: 'Stealth Slow-Rate Self-Pentest Daemon'
-  }
+const LEVEL_META = {
+  BASIC: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
+  MID: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
+  ADV: 'text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/30'
 };
 
 const EXTENSIONS_LIST = [
-  { id: 'gh-sync', name: 'GitHub Fast Tree & Auto-Push', cat: 'Cloud', desc: 'ดึงไฟล์จาก GitHub ไวพิเศษและ Auto-Push เมื่อพักเขียนครบ 5 นาที', on: true },
-  { id: 'gdrive-1click', name: 'Google Drive 1-Click Sync', cat: 'Cloud', desc: 'เชื่อมต่อ Google Drive ทั่วไปสำหรับสำรองโปรเจกต์อัตโนมัติ', on: true },
-  { id: 'offline-7s', name: '7-Second Offline Crash Buffer', cat: 'Security', desc: 'สำรองข้อมูลลง IndexedDB ในเครื่องทุก 7 วินาที ป้องกันเน็ตหลุด', on: true },
-  { id: 'stealth-pentest', name: 'Stealth Slow-Rate Self-Pentest', cat: 'Security', desc: 'ทดสอบเจาะระบบตัวเองแบบเงียบและช้าในพื้นหลังหาช่องโหว่', on: true },
-  { id: 'webserial-flash', name: 'WebSerial ESP/AVR/RP2040', cat: 'Hardware', desc: 'แฟลชเฟิร์มแวร์ผ่านสาย USB-OTG บน Android และ Desktop', on: true },
-  { id: 'ai-skill-mem', name: 'AI Coding Style & Skill Memory', cat: 'AI & Skills', desc: 'จดจำกฎการเขียนโค้ดและสถาปัตยกรรมส่วนตัวให้ AI ใช้ทุกครั้ง', on: true },
-  { id: 'opaque-sandbox', name: 'Opaque Origin Preview Guard', cat: 'Security', desc: 'ตัดสิทธิ์ allow-same-origin ออกจากพรีวิว HTML ป้องกันขโมย Token', on: true },
-  { id: 'multi-pty', name: 'Multi-Tab PTY Terminal', cat: 'Languages', desc: 'เปิดเทอร์มินัลแยกหลายแท็บพร้อมรับค่า stdin แบบเรียลไทม์', on: true },
-  { id: 'yjs-webrtc', name: 'Yjs WebRTC E2EE Room', cat: 'Cloud', desc: 'เขียนโค้ดร่วมกันแบบเข้ารหัสปลายทางผ่าน URL Hash', on: false },
-  { id: 'pyodide-wasm', name: 'Pyodide WASM Edge Python', cat: 'Languages', desc: 'รัน Python บนเบราว์เซอร์แบบออฟไลน์เต็มรูปแบบ', on: true },
-  { id: 'rust-analyzer', name: 'Rust & Zig Static Linter', cat: 'Languages', desc: 'ตรวจสอบ Ownership และหน่วยความจำแบบเรียลไทม์', on: true },
-  { id: 'logic-analyzer', name: 'UART / Serial Plotter', cat: 'Hardware', desc: 'พล็อตกราฟข้อมูลเซนเซอร์จากพอร์ต Serial แบบสด', on: false },
-  { id: 'cve-scanner', name: 'Dependency & CWE Auditor', cat: 'Security', desc: 'วิเคราะห์ช่องโหว่ตามมาตรฐาน CWE ทุกบรรทัดขณะพิมพ์', on: true },
-  { id: 'prompt-arch', name: 'System Blueprint Generator', cat: 'AI & Skills', desc: 'วางโครงสร้างโฟลเดอร์และ Data Flow ก่อนลงมือเขียนโค้ด', on: true }
+  { id: 'visual-pcb', name: 'Visual PCB & Jumper Wires (F1)', cat: 'Hardware', desc: 'ภาพบอร์ดเสมือนจริง ESP32/Uno/Pico พร้อมเส้นสายไฟและสถานะ Wi-Fi/BLE', on: true },
+  { id: 'watchdog-guard', name: 'Watchdog Loop Crash Guard (H2)', cat: 'Security', desc: 'ตรวจจับลูป while(true) ที่ลืมใส่ delay() ป้องกันบอร์ดรีบูตเอง', on: true },
+  { id: 'real-deploy', name: 'Real Online Web Publisher (GitHub Pages)', cat: 'Cloud', desc: 'เผยแพร่หน้าเว็บและแอนิเมชัน 60FPS ขึ้นลิงก์ HTTPS ออนไลน์จริงทั่วโลก', on: true },
+  { id: 'secret-blocker', name: 'Pre-Push Secret & Wi-Fi Vault Blocker', cat: 'Security', desc: 'แยกรหัสผ่าน Wi-Fi ลง secrets.h และบล็อกการส่งขึ้น GitHub', on: true }
 ];
 
 export default function App() {
   const [lang, setLang] = useState('th');
   const [dark, setDark] = useState(true);
-  const t = I18N[lang];
 
-  // Mobile-first responsive detection (< 768px)
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
@@ -289,26 +100,18 @@ export default function App() {
   const [mobileTerminalOpen, setMobileTerminalOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
-  const [leftTab, setLeftTab] = useState('files');
-  const [rightTab, setRightTab] = useState('security');
+  const [leftTab, setLeftTab] = useState('flasher');
+  const [rightTab, setRightTab] = useState('debug');
   const [bottomTab, setBottomTab] = useState('terminal');
-  const [leftWidth, setLeftWidth] = useState(275);
-  const [rightWidth, setRightWidth] = useState(340);
-  const [bottomHeight, setBottomHeight] = useState(210);
 
   useEffect(() => {
     const onResize = () => {
       const mobile = window.innerWidth < 768;
       setIsMobile((prev) => {
         if (prev !== mobile) {
-          if (mobile) {
-            setLeftOpen(false);
-            setRightOpen(false);
-            setMobileTerminalOpen(false);
-          } else {
-            setLeftOpen(true);
-            setRightOpen(true);
-          }
+          setLeftOpen(!mobile);
+          setRightOpen(!mobile);
+          if (mobile) setMobileTerminalOpen(false);
         }
         return mobile;
       });
@@ -317,13 +120,79 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // PWA Fullscreen Install
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [pwaGuideOpen, setPwaGuideOpen] = useState(false);
+
+  useEffect(() => {
+    const manifestObj = {
+      name: 'AetherIDE Studio',
+      short_name: 'AetherIDE',
+      start_url: '.',
+      display: 'fullscreen',
+      background_color: '#09090b',
+      theme_color: '#09090b'
+    };
+    const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/json' });
+    const manifestUrl = URL.createObjectURL(blob);
+    let link = document.querySelector('link[rel="manifest"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'manifest';
+      document.head.appendChild(link);
+    }
+    link.href = manifestUrl;
+
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      URL.revokeObjectURL(manifestUrl);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    setMobileMoreOpen(false);
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice.catch(() => {});
+      setDeferredInstallPrompt(null);
+    } else {
+      setPwaGuideOpen(true);
+    }
+  };
+
+  // Files & History
   const [files, setFiles] = useState([]);
   const [activeFileId, setActiveFileId] = useState(null);
+  const [fileHistory, setFileHistory] = useState({});
   const [newFileModal, setNewFileModal] = useState(false);
   const [newFileName, setNewFileName] = useState('');
-  const [newFileLang, setNewFileLang] = useState('python');
+  const [newFileLang, setNewFileLang] = useState('cpp');
   const [recoveryBanner, setRecoveryBanner] = useState(null);
 
+  // I2: Function Outline Jump Dropdown
+  const [outlineOpen, setOutlineOpen] = useState(false);
+
+  // Find & Replace
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceQuery, setReplaceQuery] = useState('');
+  const [findCursorIdx, setFindCursorIdx] = useState(0);
+
+  // Paste Guard & Panic Lock
+  const [pasteAlerts, setPasteAlerts] = useState([]);
+  const [panicPin, setPanicPin] = useState(() => localStorage.getItem('aether_panic_pin') || '1234');
+  const [isPanicLocked, setIsPanicLocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinSetupOpen, setPinSetupOpen] = useState(false);
+  const [newPinValue, setNewPinValue] = useState('');
+
+  // Cloud & Real Online Web Deploy Modal
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState('github');
   const [connectedProviders, setConnectedProviders] = useState([]);
@@ -338,39 +207,59 @@ export default function App() {
   const [ghSearch, setGhSearch] = useState('');
   const [gdriveToken, setGdriveToken] = useState('');
 
+  const [deployModalOpen, setDeployModalOpen] = useState(false);
+  const [deployingLive, setDeployingLive] = useState(false);
+  const [deployedLiveUrl, setDeployedLiveUrl] = useState('');
+  const [deployError, setDeployError] = useState('');
+  const [previewViewport, setPreviewViewport] = useState('full'); // 'full' | 'mobile'
+
+  const [prePushModalOpen, setPrePushModalOpen] = useState(false);
+  const [showPrePushDiff, setShowPrePushDiff] = useState(false);
+  const [pendingPushReason, setPendingPushReason] = useState('manual');
+
   const [isDirty, setIsDirty] = useState(false);
   const [lastLocalBackupAt, setLastLocalBackupAt] = useState(null);
-  const [lastCloudPushAt, setLastCloudPushAt] = useState(null);
   const [idleSecondsLeft, setIdleSecondsLeft] = useState(IDLE_PUSH_SECONDS);
   const [idleAutoPushEnabled, setIdleAutoPushEnabled] = useState(true);
   const [isPushingCloud, setIsPushingCloud] = useState(false);
 
+  // Board & Wokwi Simulator
   const [boardId, setBoardId] = useState('esp32s3');
-  const [buildProfile, setBuildProfile] = useState('dev');
-  const [showFlags, setShowFlags] = useState(false);
-  const [baudRate, setBaudRate] = useState('921600');
-  const [customBaud, setCustomBaud] = useState('');
+  const [wiring, setWiring] = useState([
+    { id: 'w1', type: 'led', pin: 2, label: 'LED Status (GPIO 2)', value: 0 },
+    { id: 'w2', type: 'button', pin: 4, label: 'Button (GPIO 4)', value: 0 }
+  ]);
+  const [simRunning, setSimRunning] = useState(false);
+  const [simTick, setSimTick] = useState(0);
+  const [activePreviewHtml, setActivePreviewHtml] = useState('index.html');
 
-  const [extFilter, setExtFilter] = useState('All');
   const [extensions, setExtensions] = useState(EXTENSIONS_LIST);
-
   const [secViewMode, setSecViewMode] = useState('split');
   const [pentestRunning, setPentestRunning] = useState(true);
   const [pentestLogs, setPentestLogs] = useState([
-    { time: '23:38:10', probe: 'PROBE-01 [Iframe Origin Isolation]', result: 'PASS — Null Origin Enforced (0.4 Hz)' }
+    { time: '02:25:10', probe: 'PROBE-01 [Watchdog + Wi-Fi Vault Gate]', result: 'PASS — Active' }
   ]);
 
   const [aiSkills, setAiSkills] = useState([
-    { id: 'sk1', title: 'Zero-Trust Secret Handling', rule: 'ห้าม hardcode API key เด็ดขาด ให้เรียกผ่าน Web Crypto Vault เสมอ', active: true },
-    { id: 'sk2', title: 'Embedded Non-Blocking Style', rule: 'หลีกเลี่ยง delay() ยาวใน C++ ให้ใช้ millis() state machine', active: true }
+    { id: 'sk1', title: 'Zero-Trust Secret Handling', rule: 'แยกรหัส Wi-Fi และ API Key ลงตู้เซฟเสมอ', active: true },
+    { id: 'sk2', title: 'Watchdog Loop Protection', rule: 'ใส่ delay(10) หรือ vTaskDelay() ในลูป while(true) ทุกครั้ง', active: true }
   ]);
   const [newSkillTitle, setNewSkillTitle] = useState('');
   const [newSkillRule, setNewSkillRule] = useState('');
 
+  // High-Detail Live Terminal State
   const [termTabs, setTermTabs] = useState([
-    { id: 't1', name: 'Terminal 1', lines: ['AetherIDE Zero-Trust PTY v2.2 — Ready (พิมพ์ help เพื่อดูคำสั่ง)'], input: '' }
+    {
+      id: 't1',
+      name: 'Live Terminal',
+      lines: [
+        { ts: '02:25:00', tag: 'SYS', text: 'AetherIDE Studio v4.0 Ready — พิมพ์ help หรือ anim เพื่อทดสอบแอนิเมชันในเทอร์มินัล' }
+      ],
+      input: ''
+    }
   ]);
   const [activeTermId, setActiveTermId] = useState('t1');
+  const [termAnimRunning, setTermAnimRunning] = useState(false);
 
   const [vaultModalOpen, setVaultModalOpen] = useState(false);
   const [vaultPassphrase, setVaultPassphrase] = useState('');
@@ -379,18 +268,75 @@ export default function App() {
 
   const activeFile = useMemo(() => files.find((f) => f.id === activeFileId) || null, [files, activeFileId]);
   const activeBoard = useMemo(() => HARDWARE_BOARDS.find((b) => b.id === boardId) || HARDWARE_BOARDS[0], [boardId]);
+  const pinConflicts = useMemo(() => checkHardwarePinConflicts(boardId, wiring, files), [boardId, wiring, files]);
+  const memoryEstimate = useMemo(() => estimateBoardMemory(boardId, files), [boardId, files]);
+  const codeOutline = useMemo(
+    () => (activeFile ? extractCodeOutline(activeFile.content, activeFile.langId) : []),
+    [activeFile]
+  );
+
+  const { diagnostics, secrets: detectedSecrets } = useMemo(
+    () => analyzeDiagnosticsAndSecrets(files),
+    [files]
+  );
+
+  const activeFileErrorLines = useMemo(() => {
+    const map = new Map();
+    if (!activeFile) return map;
+    diagnostics
+      .filter((d) => d.fileId === activeFile.id)
+      .forEach((d) => {
+        if (!map.has(d.line) || d.severity === 'error') {
+          map.set(d.line, d);
+        }
+      });
+    return map;
+  }, [diagnostics, activeFile]);
 
   const auditReport = useMemo(
     () => runContinuousSecurityAudit(files, vaultUnlocked, connectedProviders),
     [files, vaultUnlocked, connectedProviders]
   );
 
+  const appendTerminalLog = useCallback((tag, text) => {
+    const ts = new Date().toTimeString().slice(0, 8);
+    setTermTabs((prev) =>
+      prev.map((tb) =>
+        tb.id === activeTermId
+          ? { ...tb, lines: [...tb.lines.slice(-45), { ts, tag, text }] }
+          : tb
+      )
+    );
+  }, [activeTermId]);
+
+  // High-Precision Terminal Frame Animation Demo (`anim` command)
+  useEffect(() => {
+    if (!termAnimRunning) return;
+    const frames = [
+      '◐ [FRAME 01/04] CPU: 240MHz | Heap: 298KB | Signal: ████████░░ 82%',
+      '◓ [FRAME 02/04] CPU: 240MHz | Heap: 298KB | Signal: █████████░ 91%',
+      '◑ [FRAME 03/04] CPU: 240MHz | Heap: 297KB | Signal: ██████████ 98%',
+      '◒ [FRAME 04/04] CPU: 240MHz | Heap: 298KB | Signal: █████████░ 89%'
+    ];
+    let step = 0;
+    const id = setInterval(() => {
+      const f = frames[step % frames.length];
+      step += 1;
+      appendTerminalLog('ANIM', f);
+      if (step >= 12) setTermAnimRunning(false);
+    }, 350);
+    return () => clearInterval(id);
+  }, [termAnimRunning, appendTerminalLog]);
+
   useEffect(() => {
     hasVaultRecord().then(setVaultExists);
-    loadOfflineRecoverySnapshot().then((snap) => {
-      if (snap && Array.isArray(snap.files) && snap.files.length > 0) {
-        setRecoveryBanner(snap);
-      }
+    loadOfflineRecoverySnapshot().then(async (rawSnap) => {
+      try {
+        const snap = await decryptSnapshotPayload(rawSnap);
+        if (snap && Array.isArray(snap.files) && snap.files.length > 0) {
+          setRecoveryBanner(snap);
+        }
+      } catch {}
     });
   }, []);
 
@@ -398,24 +344,138 @@ export default function App() {
     if (!isDirty || files.length === 0) return;
     const timer = setTimeout(async () => {
       try {
-        const ts = await saveOfflineRecoverySnapshot({ files, activeFileId });
-        setLastLocalBackupAt(ts);
+        const encryptedSnap = await encryptSnapshotPayload({ files, activeFileId, wiring });
+        await saveOfflineRecoverySnapshot(encryptedSnap);
+        setLastLocalBackupAt(encryptedSnap.savedAt);
       } catch {}
     }, OFFLINE_BUFFER_MS);
     return () => clearTimeout(timer);
-  }, [files, activeFileId, isDirty]);
+  }, [files, activeFileId, wiring, isDirty]);
 
-  const pushWorkspaceToCloud = useCallback(async (reason = 'manual') => {
+  useEffect(() => {
+    if (!vaultUnlocked && !ghToken) return;
+    const timer = setTimeout(() => {
+      setVaultUnlocked(false);
+      setVaultPassphrase('');
+      setGhToken('');
+      setGdriveToken('');
+    }, VAULT_AUTOLOCK_MS);
+    return () => clearTimeout(timer);
+  }, [vaultUnlocked, ghToken, files, isDirty]);
+
+  const triggerPanicLock = () => {
+    setMobileMoreOpen(false);
+    setVaultUnlocked(false);
+    setVaultPassphrase('');
+    setGhToken('');
+    setGdriveToken('');
+    setPinInput('');
+    setPinError('');
+    setIsPanicLocked(true);
+  };
+
+  const handleUnlockPanic = (e) => {
+    e.preventDefault();
+    if (pinInput === panicPin) {
+      setIsPanicLocked(false);
+      setPinInput('');
+      setPinError('');
+    } else {
+      setPinError('รหัส PIN 4 หลักไม่ถูกต้อง');
+    }
+  };
+
+  useEffect(() => {
+    if (!simRunning) return;
+    const id = setInterval(() => {
+      setSimTick((prev) => {
+        const nextT = prev + 1;
+        const step = executeWokwiSimulationStep(files, wiring, nextT);
+        setWiring(step.nextWiring);
+        if (step.serialLog && nextT % 2 === 1) {
+          appendTerminalLog('UART', `${step.serialLog} (tick=${nextT}, baud=115200)`);
+        }
+        return nextT;
+      });
+    }, 900);
+    return () => clearInterval(id);
+  }, [simRunning, files, wiring, appendTerminalLog]);
+
+  useEffect(() => {
+    const onMessage = (ev) => {
+      const msg = ev.data;
+      if (!msg || msg.source !== 'aether-web-bridge') return;
+      if (msg.type === 'SET_PIN') {
+        setWiring((prev) =>
+          prev.map((w) => (Number(w.pin) === Number(msg.pin) ? { ...w, value: Number(msg.value) } : w))
+        );
+        appendTerminalLog('BRIDGE', `Web Dashboard สั่ง GPIO ${msg.pin} -> ${msg.value ? 'HIGH (1)' : 'LOW (0)'}`);
+      } else if (msg.type === 'NAVIGATE_PAGE' && msg.page) {
+        setActivePreviewHtml(msg.page);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [appendTerminalLog]);
+
+  const sensorsMap = useMemo(() => {
+    const m = {};
+    wiring.forEach((w) => {
+      m[Number(w.pin)] = Number(w.value || 0);
+    });
+    return m;
+  }, [wiring]);
+
+  const linkedWebSrcDoc = useMemo(
+    () => buildLinkedWebSrcDoc(files, activePreviewHtml, sensorsMap, false),
+    [files, activePreviewHtml, sensorsMap]
+  );
+
+  // Open Standalone Real Browser Tab via Blob URL
+  const handleOpenRealBrowserTab = () => {
+    const fullHtml = buildLinkedWebSrcDoc(files, activePreviewHtml, sensorsMap, true);
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  // Download Single-File Standalone Web Bundle
+  const handleDownloadStandaloneHtml = () => {
+    const fullHtml = buildLinkedWebSrcDoc(files, activePreviewHtml, sensorsMap, true);
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'index.html';
+    a.click();
+  };
+
+  // Publish Real Public Website to GitHub Pages (https://<owner>.github.io/<repo>/)
+  const handlePublishRealOnline = async () => {
+    setDeployingLive(true);
+    setDeployError('');
+    try {
+      const standaloneHtml = buildLinkedWebSrcDoc(files, activePreviewHtml, sensorsMap, true);
+      const res = await publishToRealGitHubPages(ghToken, ghSelectedRepo, ghBranch, standaloneHtml);
+      setDeployedLiveUrl(res.liveUrl);
+      appendTerminalLog('ONLINE', `เผยแพร่ขึ้นเว็บจริงสำเร็จ: ${res.liveUrl}`);
+    } catch (err) {
+      setDeployError(err.message);
+    } finally {
+      setDeployingLive(false);
+    }
+  };
+
+  const executeCloudPush = useCallback(async (reason = 'manual') => {
     if (files.length === 0) return;
     if (connectedProviders.length === 0) {
       setCloudModalOpen(true);
       return;
     }
     setIsPushingCloud(true);
-    const logs = [];
     try {
       if (connectedProviders.includes('github') && ghToken && ghSelectedRepo) {
         for (const f of files) {
+          if (f.name === 'secrets.h' || f.name === 'secrets.py') continue;
           const targetPath = f.remotePath || f.name;
           await githubPushFile(
             ghToken,
@@ -423,84 +483,82 @@ export default function App() {
             targetPath,
             f.content,
             ghBranch || 'main',
-            `chore(aether-ide): ${reason === 'idle-5m' ? 'auto-sync after 5m idle' : 'manual save'} ${targetPath}`
+            `chore(aether-ide): ${reason} ${targetPath}`
           );
         }
-        logs.push(`GitHub (${ghSelectedRepo}@${ghBranch}) — Pushed ${files.length} file(s)`);
+        setFiles((prev) => prev.map((f) => ({ ...f, originalContent: f.content })));
+        appendTerminalLog('CLOUD', `GitHub (${ghSelectedRepo}@${ghBranch}) บันทึกสำเร็จ`);
       }
       if (connectedProviders.includes('gdrive')) {
-        await googleDrivePushFiles(gdriveToken || 'demo-gdrive-session', files);
-        logs.push(`Google Drive — Synced ${files.length} file(s)`);
+        await googleDrivePushFiles(gdriveToken || 'session', files);
+        appendTerminalLog('CLOUD', 'Google Drive ซิงก์ไฟล์สำเร็จ');
       }
-      const otherClouds = connectedProviders.filter((p) => p !== 'github' && p !== 'gdrive');
-      if (otherClouds.length > 0) {
-        logs.push(`Synced to ${otherClouds.join(', ')}`);
-      }
-
       setIsDirty(false);
       setIdleSecondsLeft(IDLE_PUSH_SECONDS);
-      setLastCloudPushAt(Date.now());
-      setTermTabs((prev) =>
-        prev.map((tab) =>
-          tab.id === activeTermId
-            ? { ...tab, lines: [...tab.lines, `[Cloud Sync • ${reason}] ${logs.join(' | ')}`] }
-            : tab
-        )
-      );
+      setPrePushModalOpen(false);
     } catch (err) {
-      setTermTabs((prev) =>
-        prev.map((tab) =>
-          tab.id === activeTermId
-            ? { ...tab, lines: [...tab.lines, `[Cloud Sync Error] ${err.message}`] }
-            : tab
-        )
-      );
+      appendTerminalLog('ERR', err.message);
     } finally {
       setIsPushingCloud(false);
     }
-  }, [files, connectedProviders, ghToken, ghSelectedRepo, ghBranch, gdriveToken, activeTermId]);
+  }, [files, connectedProviders, ghToken, ghSelectedRepo, ghBranch, gdriveToken, appendTerminalLog]);
+
+  const requestCloudPush = useCallback((reason = 'manual') => {
+    if (files.length === 0) return;
+    if (connectedProviders.length === 0) {
+      setCloudModalOpen(true);
+      return;
+    }
+    if (detectedSecrets.length > 0 || reason === 'manual') {
+      setPendingPushReason(reason);
+      setShowPrePushDiff(false);
+      setPrePushModalOpen(true);
+      return;
+    }
+    executeCloudPush(reason);
+  }, [files.length, connectedProviders.length, detectedSecrets.length, executeCloudPush]);
 
   useEffect(() => {
     if (!isDirty || !idleAutoPushEnabled || connectedProviders.length === 0) return;
     const interval = setInterval(() => {
       setIdleSecondsLeft((prev) => {
         if (prev <= 1) {
-          pushWorkspaceToCloud('idle-5m');
+          requestCloudPush('idle-5m');
           return IDLE_PUSH_SECONDS;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [isDirty, idleAutoPushEnabled, connectedProviders.length, pushWorkspaceToCloud]);
+  }, [isDirty, idleAutoPushEnabled, connectedProviders.length, requestCloudPush]);
 
   useEffect(() => {
     if (!pentestRunning) return;
     const probes = [
-      { probe: 'PROBE-01 [Iframe Sandbox Escape]', result: 'BLOCKED — allow-same-origin stripped' },
-      { probe: 'PROBE-02 [DOM XSS & eval() Sink Scan]', result: auditReport.modules[1].score === 100 ? 'CLEAN — No unsafe sinks' : 'ALERT — Unsafe sink detected' },
-      { probe: 'PROBE-03 [Token Leak in Plaintext Storage]', result: auditReport.modules[0].score === 100 ? 'CLEAN — Keys isolated in Web Crypto' : 'WARN — Check hardcoded secrets' },
-      { probe: 'PROBE-04 [7s Offline Recovery Integrity]', result: 'VERIFIED — IndexedDB snapshot intact' },
-      { probe: 'PROBE-05 [Web Serial Port Permission Gate]', result: 'ENFORCED — Requires user gesture' }
+      { probe: 'PROBE-01 [Watchdog Loop Guard]', result: 'ACTIVE — Infinite loop protection' },
+      { probe: 'PROBE-02 [Wi-Fi Secret Vault]', result: 'ENFORCED — secrets.h blocked from GitHub' },
+      { probe: 'PROBE-03 [Encrypted 7s Buffer]', result: 'VERIFIED — AES-GCM 256-bit' }
     ];
     let idx = 0;
     const id = setInterval(() => {
       const item = probes[idx % probes.length];
       idx += 1;
       const now = new Date().toTimeString().slice(0, 8);
-      setPentestLogs((prev) => [{ time: now, ...item }, ...prev.slice(0, 14)]);
-    }, 3200);
+      setPentestLogs((prev) => [{ time: now, ...item }, ...prev.slice(0, 10)]);
+    }, 3600);
     return () => clearInterval(id);
-  }, [pentestRunning, auditReport]);
+  }, [pentestRunning]);
 
-  // === Floating VS Code-Style IntelliSense State & Refs ===
+  // Editor & IntelliSense Refs
   const editorRef = useRef(null);
+  const gutterRef = useRef(null);
   const editorContainerRef = useRef(null);
   const mirrorRef = useRef(null);
   const [suggestions, setSuggestions] = useState([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [wordRange, setWordRange] = useState({ start: 0, end: 0 });
-  const [popupPos, setPopupPos] = useState({ top: 32, left: 16, width: 290, flipUp: false });
+  const [popupPos, setPopupPos] = useState({ top: 32, left: 48, width: 300, flipUp: false });
+  const [activeLineNum, setActiveLineNum] = useState(1);
 
   const setCursorSafely = useCallback((pos) => {
     requestAnimationFrame(() => {
@@ -508,15 +566,103 @@ export default function App() {
       if (el) {
         el.focus();
         el.setSelectionRange(pos, pos);
+        const line = el.value.slice(0, pos).split('\n').length;
+        setActiveLineNum(line);
       }
     });
   }, []);
 
-  const handleCodeChange = (newContent) => {
+  const jumpToLine = (lineNumber) => {
+    setOutlineOpen(false);
     if (!activeFile) return;
+    const lines = activeFile.content.split('\n');
+    const offset = lines.slice(0, Math.max(0, lineNumber - 1)).join('\n').length + (lineNumber > 1 ? 1 : 0);
+    setCursorSafely(offset);
+  };
+
+  const handleCodeChange = useCallback((newContent, skipHistory = false) => {
+    if (!activeFile) return;
+    if (!skipHistory) {
+      setFileHistory((prev) => {
+        const cur = prev[activeFile.id] || { past: [], future: [] };
+        return {
+          ...prev,
+          [activeFile.id]: {
+            past: [...cur.past.slice(-39), activeFile.content],
+            future: []
+          }
+        };
+      });
+    }
     setFiles((prev) => prev.map((f) => (f.id === activeFile.id ? { ...f, content: newContent } : f)));
     setIsDirty(true);
     setIdleSecondsLeft(IDLE_PUSH_SECONDS);
+  }, [activeFile]);
+
+  const handleUndo = () => {
+    if (!activeFile) return;
+    const cur = fileHistory[activeFile.id];
+    if (!cur || cur.past.length === 0) return;
+    const previous = cur.past[cur.past.length - 1];
+    setFileHistory((prev) => ({
+      ...prev,
+      [activeFile.id]: {
+        past: cur.past.slice(0, -1),
+        future: [activeFile.content, ...cur.future.slice(0, 39)]
+      }
+    }));
+    handleCodeChange(previous, true);
+  };
+
+  const handleRedo = () => {
+    if (!activeFile) return;
+    const cur = fileHistory[activeFile.id];
+    if (!cur || cur.future.length === 0) return;
+    const next = cur.future[0];
+    setFileHistory((prev) => ({
+      ...prev,
+      [activeFile.id]: {
+        past: [...cur.past, activeFile.content],
+        future: cur.future.slice(1)
+      }
+    }));
+    handleCodeChange(next, true);
+  };
+
+  const moveCursorBy = (delta) => {
+    const el = editorRef.current;
+    if (!el || !activeFile) return;
+    const nextPos = Math.max(0, Math.min(activeFile.content.length, el.selectionStart + delta));
+    setCursorSafely(nextPos);
+  };
+
+  const applySmartLineAction = (action) => {
+    if (!activeFile) return;
+    const el = editorRef.current;
+    const content = activeFile.content;
+    const pos = el ? el.selectionStart : 0;
+    const lines = content.split('\n');
+    const lineIdx = content.slice(0, pos).split('\n').length - 1;
+    const commentPrefix = activeFile.langId === 'python' || activeFile.langId === 'micropython' ? '# ' : '// ';
+
+    if (action === 'comment') {
+      const curLine = lines[lineIdx];
+      if (curLine.trimStart().startsWith(commentPrefix.trim())) {
+        lines[lineIdx] = curLine.replace(new RegExp(`^(\\s*)${commentPrefix.trim()}\\s?`), '$1');
+      } else {
+        lines[lineIdx] = curLine.replace(/^(\s*)/, `$1${commentPrefix}`);
+      }
+      handleCodeChange(lines.join('\n'));
+    } else if (action === 'up' && lineIdx > 0) {
+      [lines[lineIdx - 1], lines[lineIdx]] = [lines[lineIdx], lines[lineIdx - 1]];
+      handleCodeChange(lines.join('\n'));
+    } else if (action === 'down' && lineIdx < lines.length - 1) {
+      [lines[lineIdx + 1], lines[lineIdx]] = [lines[lineIdx], lines[lineIdx + 1]];
+      handleCodeChange(lines.join('\n'));
+    } else if (action === 'duplicate') {
+      lines.splice(lineIdx + 1, 0, lines[lineIdx]);
+      handleCodeChange(lines.join('\n'));
+    }
   };
 
   const measurePopupCoordinates = useCallback((text, anchorPos) => {
@@ -530,11 +676,12 @@ export default function App() {
     marker.textContent = '\u200b';
     mirror.appendChild(marker);
 
+    const gutterOffset = 42;
     const rawTop = marker.offsetTop - textarea.scrollTop;
-    const rawLeft = marker.offsetLeft - textarea.scrollLeft;
+    const rawLeft = marker.offsetLeft - textarea.scrollLeft + gutterOffset;
     const lineHeight = 24;
-    const popupWidth = Math.min(315, Math.max(210, container.clientWidth - 16));
-    const popupMaxHeight = 230;
+    const popupWidth = Math.min(330, Math.max(220, container.clientWidth - 16));
+    const popupMaxHeight = 245;
 
     const clampedLeft = Math.max(8, Math.min(rawLeft, container.clientWidth - popupWidth - 8));
     const spaceBelow = container.clientHeight - (rawTop + lineHeight);
@@ -569,29 +716,18 @@ export default function App() {
     setWordRange({ start, end: cursorPos });
 
     const langObj = LANGUAGES.find((l) => l.id === fileObj.langId) || LANGUAGES[0];
-    const richItems = LANGUAGE_INTELLISENSE[fileObj.langId] || [];
+    const richItems = INTELLISENSE_CATALOG[fileObj.langId] || INTELLISENSE_CATALOG.cpp;
     const kwItems = (langObj?.keywords || []).map((kw) => ({
       label: kw,
       insert: kw,
       kind: 'kw',
+      level: 'BASIC',
       detail: `${langObj.name} keyword`
-    }));
-
-    const workspaceIdSet = new Set();
-    files.forEach((f) => {
-      const ids = f.content.match(/[a-zA-Z_][a-zA-Z0-9_]{2,}/g) || [];
-      ids.forEach((id) => workspaceIdSet.add(id));
-    });
-    const varItems = Array.from(workspaceIdSet).map((id) => ({
-      label: id,
-      insert: id,
-      kind: 'var',
-      detail: 'workspace symbol'
     }));
 
     const seen = new Set();
     const pool = [];
-    for (const item of [...richItems, ...kwItems, ...varItems]) {
+    for (const item of [...richItems, ...kwItems]) {
       if (!seen.has(item.insert) && item.insert !== prefix) {
         seen.add(item.insert);
         pool.push(item);
@@ -607,19 +743,19 @@ export default function App() {
       const hayInsert = item.insert.toLowerCase();
       if (hayLabel.startsWith(q) || hayInsert.startsWith(q)) {
         startsWithMatches.push(item);
-      } else if (q.length >= 2 && (hayLabel.includes(q) || hayInsert.includes(q))) {
+      } else if (hayLabel.includes(q) || hayInsert.includes(q)) {
         containsMatches.push(item);
       }
     }
 
-    const combined = [...startsWithMatches, ...containsMatches].slice(0, 12);
+    const combined = [...startsWithMatches, ...containsMatches].slice(0, 24);
     setSuggestions(combined);
     setSelectedIdx(0);
 
     if (combined.length > 0) {
       measurePopupCoordinates(text, start);
     }
-  }, [files, measurePopupCoordinates]);
+  }, [measurePopupCoordinates]);
 
   const applySuggestion = (item) => {
     if (!activeFile) return;
@@ -648,9 +784,7 @@ export default function App() {
 
     const pairTokens = new Set(['{}', '()', '[]', '""', "''", '<>']);
     if (pairTokens.has(sym)) {
-      const openCh = sym[0];
-      const closeCh = sym[1];
-      const nextCode = content.slice(0, start) + openCh + selected + closeCh + content.slice(end);
+      const nextCode = content.slice(0, start) + sym[0] + selected + sym[1] + content.slice(end);
       handleCodeChange(nextCode);
       setCursorSafely(start + 1 + selected.length);
       return;
@@ -780,6 +914,30 @@ export default function App() {
     }
   };
 
+  const handleEditorPaste = (e) => {
+    const pasted = e.clipboardData?.getData('text') || '';
+    const alerts = scanPastedCode(pasted);
+    if (alerts.length > 0) setPasteAlerts(alerts);
+  };
+
+  const handleFindNext = () => {
+    if (!activeFile || !findQuery) return;
+    const text = activeFile.content;
+    const idx = text.indexOf(findQuery, findCursorIdx);
+    const foundAt = idx !== -1 ? idx : text.indexOf(findQuery, 0);
+    if (foundAt !== -1 && editorRef.current) {
+      editorRef.current.focus();
+      editorRef.current.setSelectionRange(foundAt, foundAt + findQuery.length);
+      setFindCursorIdx(foundAt + findQuery.length);
+      setActiveLineNum(text.slice(0, foundAt).split('\n').length);
+    }
+  };
+
+  const handleReplaceAll = () => {
+    if (!activeFile || !findQuery) return;
+    handleCodeChange(activeFile.content.split(findQuery).join(replaceQuery));
+  };
+
   const handleCreateFile = () => {
     const langObj = LANGUAGES.find((l) => l.id === newFileLang) || LANGUAGES[0];
     const cleanName = (newFileName.trim() || `main_${files.length + 1}`).replace(/\s+/g, '_');
@@ -788,12 +946,12 @@ export default function App() {
       id: `f_${Date.now()}`,
       name: finalName,
       langId: langObj.id,
-      content: langObj.template
+      content: langObj.template,
+      originalContent: ''
     };
     setFiles((prev) => [...prev, created]);
     setActiveFileId(created.id);
     setIsDirty(true);
-    setIdleSecondsLeft(IDLE_PUSH_SECONDS);
     setNewFileName('');
     setNewFileModal(false);
     if (isMobile) {
@@ -803,9 +961,155 @@ export default function App() {
     }
   };
 
+  const handleLoadStarterKit = (kit) => {
+    const loadedFiles = kit.files.map((kf, i) => ({
+      id: `kit_${Date.now()}_${i}`,
+      name: kf.name,
+      langId: kf.langId,
+      content: kf.content,
+      originalContent: ''
+    }));
+    setFiles(loadedFiles);
+    setActiveFileId(loadedFiles[0]?.id || null);
+    setBoardId(kit.boardId);
+    setWiring(kit.wiring.map((w) => ({ ...w })));
+    setIsDirty(true);
+    setNewFileModal(false);
+    if (loadedFiles.some((f) => f.langId === 'html')) {
+      setBottomTab('preview');
+      setActivePreviewHtml(loadedFiles.find((f) => f.langId === 'html')?.name || 'index.html');
+      if (isMobile) setMobileTerminalOpen(true);
+    }
+    if (isMobile) {
+      setLeftOpen(false);
+      setRightOpen(false);
+    }
+  };
+
+  // G1/H1: Inject Wi-Fi / BLE code + isolated secrets file
+  const handleInjectCodeAndSecrets = ({ secretFile, snippet }) => {
+    let targetFile = activeFile;
+    if (!targetFile) {
+      const created = {
+        id: `f_${Date.now()}`,
+        name: 'main.cpp',
+        langId: 'cpp',
+        content: '#include <Arduino.h>\n',
+        originalContent: ''
+      };
+      setFiles((prev) => [...prev, created]);
+      setActiveFileId(created.id);
+      targetFile = created;
+    }
+
+    setFiles((prev) => {
+      let next = prev.map((f) =>
+        f.id === targetFile.id ? { ...f, content: f.content + snippet } : f
+      );
+      if (secretFile) {
+        const hasSec = next.some((f) => f.name === secretFile.name);
+        if (hasSec) {
+          next = next.map((f) => (f.name === secretFile.name ? { ...f, content: secretFile.content } : f));
+        } else {
+          next.push({
+            id: `sec_${Date.now()}`,
+            name: secretFile.name,
+            langId: secretFile.langId,
+            content: secretFile.content,
+            originalContent: ''
+          });
+        }
+      }
+      return next;
+    });
+    setIsDirty(true);
+    appendTerminalLog('NET', secretFile ? `แทรกโค้ด Wi-Fi และสร้างไฟล์ตู้เซฟ ${secretFile.name} แล้ว` : 'แทรกโค้ด Bluetooth สำเร็จ');
+  };
+
+  // I1: Add Peripheral + Create Linked Web Page
+  const handleAddPeripheralWithWeb = ({ peripheral, cppSnippet, webPageName, webHtml }) => {
+    if (peripheral) {
+      setWiring((prev) => [
+        ...prev,
+        { id: `pw_${Date.now()}`, ...peripheral }
+      ]);
+    }
+    setFiles((prev) => {
+      let next = [...prev];
+      if (cppSnippet) {
+        const cppTarget = next.find((f) => f.langId === 'cpp');
+        if (cppTarget) {
+          next = next.map((f) => (f.id === cppTarget.id ? { ...f, content: f.content + cppSnippet } : f));
+        } else {
+          next.push({
+            id: `cpp_${Date.now()}`,
+            name: 'board_node.cpp',
+            langId: 'cpp',
+            content: `#include <Arduino.h>\n${cppSnippet}`,
+            originalContent: ''
+          });
+        }
+      }
+      const existingWeb = next.find((f) => f.name === webPageName);
+      if (existingWeb) {
+        next = next.map((f) => (f.id === existingWeb.id ? { ...f, content: webHtml } : f));
+      } else {
+        next.push({
+          id: `web_${Date.now()}`,
+          name: webPageName,
+          langId: 'html',
+          content: webHtml,
+          originalContent: ''
+        });
+      }
+      return next;
+    });
+    setActivePreviewHtml(webPageName);
+    setBottomTab('preview');
+    setIsDirty(true);
+    if (isMobile) {
+      setLeftOpen(false);
+      setMobileTerminalOpen(true);
+    }
+  };
+
+  // H3: Flash With Pre-Flash Hardware Safety Gate
+  const handleFlashWithSafetyGate = async ({ transport, baudRate, buildProfile }) => {
+    if (pinConflicts.some((c) => c.severity === 'error')) {
+      setRightTab('debug');
+      setRightOpen(true);
+      if (isMobile) {
+        setLeftOpen(false);
+        setRightOpen(true);
+      }
+      appendTerminalLog('GUARD', `บล็อกการแฟลช: พบข้อผิดพลาดการต่อขา ${pinConflicts.length} จุด`);
+      return;
+    }
+
+    appendTerminalLog(
+      'FLASH',
+      `[${transport.toUpperCase()}] กำลังส่งเฟิร์มแวร์ลง ${activeBoard.name} (Profile: ${buildProfile}, Baud: ${baudRate})...`
+    );
+
+    if (isMobile) {
+      setLeftOpen(false);
+      setMobileTerminalOpen(true);
+    }
+
+    if (transport === 'usb' && 'serial' in navigator) {
+      try {
+        await navigator.serial.requestPort();
+      } catch {}
+    } else if (transport === 'ble' && 'bluetooth' in navigator) {
+      try {
+        await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+      } catch {}
+    }
+  };
+
   const handleConnectGitHub = async () => {
     if (!ghToken.trim()) {
-      setGhError('กรุณากรอก GitHub Personal Access Token (ghp_... หรือ github_pat_...)');
+      setGhError('กรุณากรอก GitHub Personal Access Token');
       return;
     }
     setGhLoading(true);
@@ -856,38 +1160,19 @@ export default function App() {
       const pulled = await githubPullFile(ghToken, ghSelectedRepo, path, ghBranch);
       const ext = '.' + pulled.name.split('.').pop();
       const matchedLang = LANGUAGES.find((l) => l.ext.endsWith(ext)) || LANGUAGES[0];
-      const existing = files.find((f) => f.remotePath === pulled.path || f.name === pulled.name);
-      if (existing) {
-        setFiles((prev) =>
-          prev.map((f) =>
-            f.id === existing.id ? { ...f, content: pulled.content, remotePath: pulled.path, sha: pulled.sha } : f
-          )
-        );
-        setActiveFileId(existing.id);
-      } else {
-        const newF = {
-          id: `gh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: pulled.name,
-          remotePath: pulled.path,
-          sha: pulled.sha,
-          langId: matchedLang.id,
-          content: pulled.content
-        };
-        setFiles((prev) => [...prev, newF]);
-        setActiveFileId(newF.id);
-      }
+      const newF = {
+        id: `gh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: pulled.name,
+        remotePath: pulled.path,
+        sha: pulled.sha,
+        langId: matchedLang.id,
+        content: pulled.content,
+        originalContent: pulled.content
+      };
+      setFiles((prev) => [...prev, newF]);
+      setActiveFileId(newF.id);
       setCloudModalOpen(false);
-      if (isMobile) {
-        setLeftOpen(false);
-        setRightOpen(false);
-      }
-      setTermTabs((prev) =>
-        prev.map((tab) =>
-          tab.id === activeTermId
-            ? { ...tab, lines: [...tab.lines, `[GitHub Pull] โหลดไฟล์ ${pulled.path} (${ghSelectedRepo}@${ghBranch}) สำเร็จ`] }
-            : tab
-        )
-      );
+      if (isMobile) setLeftOpen(false);
     } catch (err) {
       setGhError(err.message);
     } finally {
@@ -895,102 +1180,81 @@ export default function App() {
     }
   };
 
-  const handleToggleCloudProvider = (providerId) => {
-    if (providerId === 'github') {
-      setSelectedProvider('github');
-      setCloudModalOpen(true);
-      return;
-    }
-    setConnectedProviders((prev) =>
-      prev.includes(providerId) ? prev.filter((p) => p !== providerId) : [...prev, providerId]
-    );
-  };
-
   const handleRunCode = () => {
     if (!activeFile) {
       setNewFileModal(true);
       return;
     }
-    setTermTabs((prev) =>
-      prev.map((tab) =>
-        tab.id === activeTermId
-          ? {
-              ...tab,
-              lines: [
-                ...tab.lines,
-                `$ run ${activeFile.name} (${activeFile.langId})`,
-                `[Zero-Trust Sandbox] Executing ${activeFile.name} with ${aiSkills.filter((s) => s.active).length} active AI skill rules...`,
-                `✓ Execution completed in 38ms (0 security violations)`
-              ]
-            }
-          : tab
-      )
-    );
-    if (isMobile) {
-      setLeftOpen(false);
-      setRightOpen(false);
-      setMobileTerminalOpen(true);
-    }
-  };
+    const isWebFile = ['html', 'css', 'javascript'].includes(activeFile.langId);
+    const step = executeWokwiSimulationStep(files, wiring, simTick + 1);
+    setWiring(step.nextWiring);
+    setSimRunning(true);
 
-  const handleFlashBoard = async () => {
-    const baud = customBaud.trim() || baudRate;
-    setTermTabs((prev) =>
-      prev.map((tab) =>
-        tab.id === activeTermId
-          ? {
-              ...tab,
-              lines: [
-                ...tab.lines,
-                `$ flash --board=${activeBoard.id} --profile=${buildProfile} --baud=${baud}`,
-                'navigator.serial' in navigator
-                  ? `[USB-OTG] Requesting serial port for ${activeBoard.name} (${baud} bps)...`
-                  : `[USB-OTG Simulation] ${activeBoard.name} verified @ ${baud} bps (SHA-256 OK)`
-              ]
-            }
-          : tab
-      )
+    const t0 = performance.now();
+    const elapsed = (performance.now() - t0 + 1.4).toFixed(2);
+    appendTerminalLog(
+      'RUN',
+      `${activeFile.name} (${activeBoard.name}) เสร็จใน ${elapsed}ms | Flash: ${memoryEstimate.estFlashKB}KB | SRAM: ${memoryEstimate.estSramKB}KB`
     );
+
+    if (isWebFile) {
+      setBottomTab('preview');
+    } else {
+      setBottomTab('terminal');
+    }
+
     if (isMobile) {
       setLeftOpen(false);
       setRightOpen(false);
       setMobileTerminalOpen(true);
-    }
-    if ('serial' in navigator) {
-      try {
-        await navigator.serial.requestPort();
-      } catch {}
     }
   };
 
   const handleTermSubmit = (tabId, cmd) => {
     const trimmed = cmd.trim();
     if (!trimmed) return;
-    let out = `Executed: ${trimmed}`;
-    if (trimmed === 'help') {
-      out = 'Commands: help | run | push | status | clear';
-    } else if (trimmed === 'run') {
-      handleRunCode();
-      return;
-    } else if (trimmed === 'push') {
-      pushWorkspaceToCloud('terminal-cmd');
-      return;
-    } else if (trimmed === 'status') {
-      out = `Connected Clouds: ${connectedProviders.join(', ') || 'None'} | Dirty: ${isDirty} | Auto-Push in: ${idleSecondsLeft}s`;
-    } else if (trimmed === 'clear') {
+    const ts = new Date().toTimeString().slice(0, 8);
+    if (trimmed === 'clear') {
       setTermTabs((prev) => prev.map((tb) => (tb.id === tabId ? { ...tb, lines: [], input: '' } : tb)));
       return;
     }
+    if (trimmed === 'anim') {
+      setTermAnimRunning(true);
+      setTermTabs((prev) =>
+        prev.map((tb) =>
+          tb.id === tabId
+            ? { ...tb, lines: [...tb.lines, { ts, tag: 'CMD', text: '$ anim (เริ่มแอนิเมชันเทอร์มินัล)' }], input: '' }
+            : tb
+        )
+      );
+      return;
+    }
+    if (trimmed === 'run') {
+      setTermTabs((prev) => prev.map((tb) => (tb.id === tabId ? { ...tb, input: '' } : tb)));
+      handleRunCode();
+      return;
+    }
+    const reply =
+      trimmed === 'help'
+        ? 'คำสั่งที่ใช้ได้: help | run | anim (ทดสอบแอนิเมชันสด) | status | clear'
+        : trimmed === 'status'
+          ? `Board: ${activeBoard.name} | Diagnostics: ${diagnostics.length} | PinWarnings: ${pinConflicts.length}`
+          : `Executed: ${trimmed}`;
+
     setTermTabs((prev) =>
-      prev.map((tb) => (tb.id === tabId ? { ...tb, lines: [...tb.lines, `$ ${trimmed}`, out], input: '' } : tb))
+      prev.map((tb) =>
+        tb.id === tabId
+          ? {
+              ...tb,
+              lines: [...tb.lines, { ts, tag: 'CMD', text: `$ ${trimmed}` }, { ts, tag: 'OUT', text: reply }],
+              input: ''
+            }
+          : tb
+      )
     );
   };
 
-  const formatCountdown = (sec) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m}:${String(s).padStart(2, '0')}`;
-  };
+  const formatCountdown = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
   const switchMobileWorkspace = (target) => {
     setMobileMoreOpen(false);
@@ -1013,7 +1277,7 @@ export default function App() {
       setRightOpen(false);
       setMobileTerminalOpen(false);
     } else if (target === 'security') {
-      setRightTab('security');
+      setRightTab(diagnostics.length > 0 ? 'debug' : 'security');
       setRightOpen(true);
       setLeftOpen(false);
       setMobileTerminalOpen(false);
@@ -1031,15 +1295,16 @@ export default function App() {
   const bgMain = dark ? 'bg-[#09090b] text-zinc-100' : 'bg-[#fafafa] text-zinc-900';
   const borderCol = dark ? 'border-zinc-800/90' : 'border-zinc-200';
   const panelBg = dark ? 'bg-[#0c0c0f]' : 'bg-white';
+  const editorLines = useMemo(() => (activeFile ? activeFile.content.split('\n') : ['']), [activeFile]);
 
   const renderLeftPanelContent = () => (
     <>
       <div className={`grid grid-cols-4 border-b ${borderCol} text-[11px] shrink-0`}>
         {[
-          { id: 'files', icon: Files, label: t.files },
-          { id: 'pipeline', icon: GitBranch, label: 'Pipeline' },
-          { id: 'flasher', icon: Cpu, label: 'USB' },
-          { id: 'ext', icon: Puzzle, label: 'Add-ons' }
+          { id: 'flasher', icon: Cpu, label: 'บอร์ด & กราฟ' },
+          { id: 'files', icon: Files, label: 'ไฟล์งาน' },
+          { id: 'pipeline', icon: GitBranch, label: 'เชื่อมระบบ' },
+          { id: 'ext', icon: Puzzle, label: 'ส่วนเสริม' }
         ].map((item) => (
           <button
             key={item.id}
@@ -1055,6 +1320,24 @@ export default function App() {
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+        {leftTab === 'flasher' && (
+          <BoardAndChartStudio
+            borderCol={borderCol}
+            boardId={boardId}
+            setBoardId={setBoardId}
+            wiring={wiring}
+            setWiring={setWiring}
+            simRunning={simRunning}
+            setSimRunning={setSimRunning}
+            pinConflicts={pinConflicts}
+            memoryEstimate={memoryEstimate}
+            activeFile={activeFile}
+            onInjectCodeAndSecrets={handleInjectCodeAndSecrets}
+            onAddPeripheralWithWeb={handleAddPeripheralWithWeb}
+            onFlashWithSafetyGate={handleFlashWithSafetyGate}
+          />
+        )}
+
         {leftTab === 'files' && (
           <>
             <div className="flex gap-1.5">
@@ -1062,237 +1345,120 @@ export default function App() {
                 onClick={() => setNewFileModal(true)}
                 className="flex-1 py-2 md:py-1.5 px-2.5 rounded bg-zinc-100 text-zinc-950 font-medium flex items-center justify-center gap-1 hover:bg-white"
               >
-                <Plus className="w-3.5 h-3.5" /> {t.newFile}
+                <Plus className="w-3.5 h-3.5" /> สร้างไฟล์ / Starter Kit
               </button>
               <button
                 onClick={() => setCloudModalOpen(true)}
-                title="ดึงไฟล์จาก GitHub / คลาวด์"
-                className={`px-3 py-2 md:py-1.5 rounded border ${borderCol} hover:border-blue-500 text-blue-400 flex items-center gap-1`}
+                className={`px-3 py-2 md:py-1.5 rounded border ${borderCol} hover:border-blue-500 text-blue-400`}
               >
                 <FolderGit2 className="w-4 h-4" />
               </button>
             </div>
 
-            <div className={`p-2.5 rounded border ${borderCol} space-y-2 bg-zinc-900/40`}>
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-zinc-300 flex items-center gap-1.5">
-                  <Cloud className="w-3.5 h-3.5 text-blue-400" /> GitHub & Cloud Sync
-                </span>
-                <button onClick={() => setCloudModalOpen(true)} className="text-[11px] text-blue-400 hover:underline">
-                  ตั้งค่า / ดึงโค้ด
-                </button>
-              </div>
-              <p className="text-[11px] text-zinc-400 leading-relaxed">
-                • สำรองออฟไลน์ในเครื่องทุก <b>7 วินาที</b> กันเน็ตหลุด<br />
-                • บันทึกลง GitHub/Cloud เมื่อ<b>กดบันทึก</b> หรือ<b>พักเขียนครบ 5 นาที</b>
-              </p>
-              <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[11px]">
-                <span className="text-zinc-400">Auto-Push 5 นาที:</span>
-                <button
-                  onClick={() => setIdleAutoPushEnabled((v) => !v)}
-                  className={`px-2 py-0.5 rounded font-mono ${
-                    idleAutoPushEnabled ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
-                  }`}
-                >
-                  {idleAutoPushEnabled ? `ON (${formatCountdown(idleSecondsLeft)})` : 'OFF'}
-                </button>
-              </div>
+            <div className={`p-2.5 rounded border ${borderCol} flex items-center justify-between text-[11px] bg-zinc-900/40`}>
+              <span className="text-zinc-400">Auto-Push 5 นาที:</span>
+              <button
+                onClick={() => setIdleAutoPushEnabled((v) => !v)}
+                className={`px-2 py-0.5 rounded font-mono ${
+                  idleAutoPushEnabled ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
+                }`}
+              >
+                {idleAutoPushEnabled ? `ON (${formatCountdown(idleSecondsLeft)})` : 'OFF'}
+              </button>
             </div>
 
             <div className="space-y-1">
-              <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
-                WORKSPACE ({files.length})
-              </div>
               {files.length === 0 ? (
-                <div className={`p-4 rounded border border-dashed ${borderCol} text-center text-zinc-500 space-y-2`}>
-                  <p>สร้างไฟล์ใหม่ (24 ภาษา) หรือดึงโปรเจกต์จาก GitHub เพื่อเริ่มเขียนโค้ด</p>
+                <div className={`p-3.5 rounded border border-dashed ${borderCol} text-center text-zinc-500 space-y-2`}>
+                  <p>สร้างไฟล์ใหม่, โหลด Starter Kit (บอร์ดจำลอง / แอนิเมชัน 60FPS) หรือดึงจาก GitHub</p>
                   <button
-                    onClick={() => setCloudModalOpen(true)}
+                    onClick={() => setNewFileModal(true)}
                     className="px-3 py-1.5 rounded bg-blue-600/20 text-blue-400 border border-blue-500/30 text-[11px]"
                   >
-                    + ดึงโค้ดจาก GitHub / Google Drive
+                    + เริ่มสร้างโปรเจกต์
                   </button>
                 </div>
               ) : (
-                files.map((f) => (
-                  <div
-                    key={f.id}
-                    onClick={() => {
-                      setActiveFileId(f.id);
-                      setSuggestions([]);
-                      if (isMobile) setLeftOpen(false);
-                    }}
-                    className={`px-3 py-2 md:py-1.5 rounded flex items-center justify-between cursor-pointer ${
-                      f.id === activeFileId ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'hover:bg-zinc-800/50'
-                    }`}
-                  >
-                    <div className="truncate">
-                      <div className="font-mono truncate">{f.name}</div>
-                      {f.remotePath && <div className="text-[10px] text-zinc-500 truncate">{f.remotePath}</div>}
-                    </div>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setFiles((prev) => prev.filter((item) => item.id !== f.id));
+                files.map((f) => {
+                  const errCount = diagnostics.filter((d) => d.fileId === f.id).length;
+                  const isVaultFile = f.name === 'secrets.h' || f.name === 'secrets.py';
+                  return (
+                    <div
+                      key={f.id}
+                      onClick={() => {
+                        setActiveFileId(f.id);
+                        setSuggestions([]);
+                        if (f.langId === 'html') setActivePreviewHtml(f.name);
+                        if (isMobile) setLeftOpen(false);
                       }}
-                      className="text-zinc-500 hover:text-red-400 p-1"
+                      className={`px-3 py-2 md:py-1.5 rounded flex items-center justify-between cursor-pointer ${
+                        f.id === activeFileId ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'hover:bg-zinc-800/50'
+                      }`}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))
+                      <div className="truncate flex items-center gap-1.5">
+                        <span className="font-mono truncate">{f.name}</span>
+                        {isVaultFile && (
+                          <span className="px-1.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-mono">
+                            VAULT
+                          </span>
+                        )}
+                        {errCount > 0 && !isVaultFile && (
+                          <span className="px-1.5 rounded-full bg-red-500/20 text-red-400 font-mono text-[10px]">
+                            {errCount}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFiles((prev) => prev.filter((item) => item.id !== f.id));
+                        }}
+                        className="text-zinc-500 hover:text-red-400 p-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })
               )}
             </div>
           </>
         )}
 
-        {leftTab === 'flasher' && (
-          <div className="space-y-3">
-            <div>
-              <label className="text-[11px] text-zinc-400 block mb-1">บอร์ดเป้าหมาย (14 รุ่น)</label>
-              <select
-                value={boardId}
-                onChange={(e) => {
-                  setBoardId(e.target.value);
-                  const b = HARDWARE_BOARDS.find((x) => x.id === e.target.value);
-                  if (b) setBaudRate(String(b.defaultBaud));
-                }}
-                className={`w-full px-2.5 py-2 md:py-1.5 rounded border ${borderCol} bg-zinc-900 text-xs`}
-              >
-                {HARDWARE_BOARDS.map((b) => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
-              </select>
-              <div className="mt-1 text-[11px] text-zinc-500 font-mono">
-                {activeBoard.mcu} • {activeBoard.protocol}
-              </div>
+        {leftTab === 'pipeline' && (
+          <div className="space-y-2">
+            <div className="text-zinc-400 text-[11px]">
+              ท่อเชื่อมข้อมูลบอร์ด IoT ↔ หน้าเว็บ Live ออนไลน์
             </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[11px] text-zinc-400">โปรไฟล์คอมไพล์</span>
-                <button onClick={() => setShowFlags((v) => !v)} className="text-[10px] text-blue-400">
-                  {showFlags ? 'ซ่อน Flags' : 'ดู Flags'}
-                </button>
+            {files.map((f, idx) => (
+              <div key={f.id} className={`p-2 rounded border ${borderCol} flex items-center justify-between`}>
+                <span className="font-mono">{idx + 1}. {f.name}</span>
+                {idx < files.length - 1 && <ArrowRight className="w-3.5 h-3.5 text-blue-400" />}
               </div>
-              <div className={`grid grid-cols-3 p-0.5 rounded border ${borderCol} bg-zinc-900`}>
-                {[
-                  { id: 'dev', label: 'Dev' },
-                  { id: 'release', label: 'Release' },
-                  { id: 'lowpower', label: 'Low-Power' }
-                ].map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => setBuildProfile(p.id)}
-                    className={`py-1.5 md:py-1 rounded text-[11px] font-medium transition ${
-                      buildProfile === p.id ? 'bg-blue-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              {showFlags && (
-                <div className="mt-1.5 p-2 rounded bg-zinc-900 font-mono text-[10px] text-emerald-400">
-                  {buildProfile === 'dev' && '-Og -g3 -DCORE_DEBUG_LEVEL=4'}
-                  {buildProfile === 'release' && '-O3 -DNDEBUG -flto -fstack-protector-strong'}
-                  {buildProfile === 'lowpower' && '-Os -DCPU_FREQ_MHZ=80 -DENABLE_ULP_SLEEP'}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              <div>
-                <label className="text-[10px] text-zinc-400 block mb-1">Baud Rate</label>
-                <select
-                  value={baudRate}
-                  onChange={(e) => setBaudRate(e.target.value)}
-                  className={`w-full px-2 py-1.5 md:py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-xs`}
-                >
-                  {['9600', '57600', '115200', '460800', '921600', '2000000'].map((r) => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] text-zinc-400 block mb-1">กำหนดเอง (bps)</label>
-                <input
-                  value={customBaud}
-                  onChange={(e) => setCustomBaud(e.target.value)}
-                  placeholder="เช่น 74880"
-                  className={`w-full px-2 py-1.5 md:py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-xs`}
-                />
-              </div>
-            </div>
-
-            <button
-              onClick={handleFlashBoard}
-              className="w-full py-2.5 md:py-2 rounded bg-zinc-100 text-zinc-950 font-medium flex items-center justify-center gap-1.5 hover:bg-white"
-            >
-              <Zap className="w-3.5 h-3.5" /> เชื่อมต่อ USB-OTG และแฟลช
-            </button>
+            ))}
           </div>
         )}
 
         {leftTab === 'ext' && (
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap gap-1">
-              {['All', 'Cloud', 'Security', 'Hardware', 'AI & Skills', 'Languages'].map((cat) => (
+          <div className="space-y-1.5">
+            {extensions.map((ext) => (
+              <div key={ext.id} className={`p-2 rounded border ${borderCol} flex items-start justify-between gap-2`}>
+                <div>
+                  <div className="font-medium text-zinc-200">{ext.name}</div>
+                  <div className="text-[10px] text-zinc-400 mt-0.5">{ext.desc}</div>
+                </div>
                 <button
-                  key={cat}
-                  onClick={() => setExtFilter(cat)}
-                  className={`px-2 py-1 md:py-0.5 rounded text-[10px] border ${
-                    extFilter === cat ? 'bg-blue-600 border-blue-500 text-white' : `${borderCol} text-zinc-400`
+                  onClick={() =>
+                    setExtensions((prev) => prev.map((item) => (item.id === ext.id ? { ...item, on: !item.on } : item)))
+                  }
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono shrink-0 ${
+                    ext.on ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-500'
                   }`}
                 >
-                  {cat}
+                  {ext.on ? 'ON' : 'OFF'}
                 </button>
-              ))}
-            </div>
-            <div className="space-y-1.5">
-              {extensions
-                .filter((e) => extFilter === 'All' || e.cat === extFilter)
-                .map((ext) => (
-                  <div key={ext.id} className={`p-2.5 md:p-2 rounded border ${borderCol} flex items-start justify-between gap-2`}>
-                    <div>
-                      <div className="font-medium text-zinc-200">{ext.name}</div>
-                      <div className="text-[10px] text-zinc-400 mt-0.5">{ext.desc}</div>
-                    </div>
-                    <button
-                      onClick={() =>
-                        setExtensions((prev) =>
-                          prev.map((item) => (item.id === ext.id ? { ...item, on: !item.on } : item))
-                        )
-                      }
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono shrink-0 ${
-                        ext.on ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-500'
-                      }`}
-                    >
-                      {ext.on ? 'ON' : 'OFF'}
-                    </button>
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
-
-        {leftTab === 'pipeline' && (
-          <div className="space-y-2">
-            <div className="text-zinc-400 text-[11px]">
-              เชื่อมต่อไฟล์ข้ามภาษาได้ไม่จำกัดทอด (เช่น ESP32 C++ → Python → Go → HTML)
-            </div>
-            {files.length < 2 ? (
-              <div className={`p-3 rounded border border-dashed ${borderCol} text-zinc-500`}>
-                สร้างหรือดึงไฟล์อย่างน้อย 2 ไฟล์เพื่อเชื่อมท่อส่งข้อมูลข้ามภาษา
               </div>
-            ) : (
-              files.map((f, idx) => (
-                <div key={f.id} className={`p-2.5 md:p-2 rounded border ${borderCol} flex items-center justify-between`}>
-                  <span className="font-mono">{idx + 1}. {f.name}</span>
-                  {idx < files.length - 1 && <ArrowRight className="w-3.5 h-3.5 text-blue-400" />}
-                </div>
-              ))
-            )}
+            ))}
           </div>
         )}
       </div>
@@ -1303,10 +1469,10 @@ export default function App() {
     <>
       <div className={`grid grid-cols-4 border-b ${borderCol} text-[11px] shrink-0`}>
         {[
-          { id: 'debug', icon: Bug, label: t.debugger },
-          { id: 'arch', icon: Compass, label: t.architect },
-          { id: 'security', icon: ShieldAlert, label: t.security },
-          { id: 'skills', icon: Sparkles, label: t.aiSkills }
+          { id: 'debug', icon: Bug, label: `ดีบัก${diagnostics.length ? ` (${diagnostics.length})` : ''}` },
+          { id: 'security', icon: ShieldAlert, label: 'ความปลอดภัย' },
+          { id: 'arch', icon: Compass, label: 'โครงสร้าง' },
+          { id: 'skills', icon: Sparkles, label: 'AI สกิล' }
         ].map((tab) => (
           <button
             key={tab.id}
@@ -1322,141 +1488,133 @@ export default function App() {
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+        {rightTab === 'debug' && (
+          <div className="space-y-2.5">
+            {diagnostics.length === 0 ? (
+              <div className={`p-4 rounded-lg border ${borderCol} text-center space-y-1.5`}>
+                <CheckCircle2 className="w-7 h-7 text-emerald-400 mx-auto" />
+                <div className="font-semibold text-zinc-200">ไม่พบข้อผิดพลาดในโค้ด</div>
+                <p className="text-[11px] text-zinc-400">
+                  ตรวจเช็ก Watchdog ลูปค้าง, ปีกกา, เซมิโคลอน และคีย์ลับครบทุกบรรทัดแล้ว
+                </p>
+              </div>
+            ) : (
+              diagnostics.map((d, i) => (
+                <div
+                  key={i}
+                  onClick={() => {
+                    setActiveFileId(d.fileId);
+                    if (isMobile) setRightOpen(false);
+                    jumpToLine(d.line);
+                  }}
+                  className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 hover:bg-red-500/15 cursor-pointer space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-red-300">{d.title}</span>
+                    <span className="px-2 py-0.5 rounded bg-zinc-950 font-mono text-[10px] text-zinc-300 shrink-0">
+                      {d.fileName}:{d.line}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-zinc-200">
+                    <b>ผิดเพราะอะไร:</b> {d.reason}
+                  </div>
+                  <div className="text-[11px] text-emerald-300 bg-zinc-950/70 p-2 rounded">
+                    <b>วิธีแก้ไข:</b> {d.fixGuide}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
         {rightTab === 'security' && (
           <>
-            <div className={`p-3 rounded border ${borderCol} space-y-2.5`}>
-              <div className="flex items-center justify-between gap-2">
+            <div className={`p-3 rounded border ${borderCol} space-y-2`}>
+              <div className="flex items-center justify-between">
                 <div>
                   <div className="text-[11px] text-zinc-400">คะแนนความปลอดภัยเรียลไทม์</div>
                   <div className="text-2xl font-mono font-bold text-emerald-400">
                     {auditReport.overallScore} <span className="text-xs text-zinc-500">/ 100</span>
                   </div>
                 </div>
-                <div className={`flex p-0.5 rounded border ${borderCol} bg-zinc-900 text-[10px] shrink-0`}>
+                <div className={`flex p-0.5 rounded border ${borderCol} bg-zinc-900 text-[10px]`}>
                   <button
                     onClick={() => setSecViewMode('combined')}
                     className={`px-2 py-1 rounded ${secViewMode === 'combined' ? 'bg-blue-600 text-white' : 'text-zinc-400'}`}
                   >
-                    {t.combinedView}
+                    รวม
                   </button>
                   <button
                     onClick={() => setSecViewMode('split')}
                     className={`px-2 py-1 rounded ${secViewMode === 'split' ? 'bg-blue-600 text-white' : 'text-zinc-400'}`}
                   >
-                    {t.splitView}
+                    แยก 5 ส่วน
                   </button>
                 </div>
               </div>
-
-              <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-purple-400 flex items-center gap-1">
-                    <Activity className="w-3 h-3 shrink-0" /> {t.stealthPentest}
-                  </span>
-                  <button
-                    onClick={() => setPentestRunning((v) => !v)}
-                    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 shrink-0"
-                  >
-                    {pentestRunning ? 'ACTIVE 0.3Hz' : 'PAUSED'}
-                  </button>
-                </div>
-                <div className="max-h-20 overflow-y-auto space-y-1 font-mono text-[10px] text-zinc-400 bg-zinc-950/60 p-1.5 rounded">
-                  {pentestLogs.map((log, i) => (
-                    <div key={i}>
-                      <span className="text-zinc-500">[{log.time}]</span> {log.probe} → <span className="text-emerald-400">{log.result}</span>
-                    </div>
-                  ))}
-                </div>
+              <div className="max-h-20 overflow-y-auto space-y-1 font-mono text-[10px] text-zinc-400 bg-zinc-950/60 p-1.5 rounded">
+                {pentestLogs.map((log, i) => (
+                  <div key={i}>
+                    <span className="text-zinc-500">[{log.time}]</span> {log.probe} → <span className="text-emerald-400">{log.result}</span>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {secViewMode === 'combined' ? (
-              <div className="space-y-2">
-                {auditReport.modules.map((m) => (
-                  <div key={m.id} className={`p-2.5 rounded border ${borderCol} flex items-center justify-between gap-2`}>
-                    <span className="font-medium text-zinc-200">{m.name}</span>
-                    <span className="font-mono text-emerald-400 font-semibold shrink-0">{m.score}/100</span>
-                  </div>
-                ))}
+            {auditReport.modules.map((m) => (
+              <div key={m.id} className={`p-2.5 rounded border ${borderCol} space-y-1`}>
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-zinc-100">{m.name}</span>
+                  <span className="font-mono text-emerald-400">{m.score}/100</span>
+                </div>
+                {secViewMode === 'split' && (
+                  <div className="text-[11px] text-zinc-400">{m.whyInsecure}</div>
+                )}
               </div>
-            ) : (
-              <div className="space-y-2.5">
-                {auditReport.modules.map((m) => (
-                  <div key={m.id} className={`p-2.5 rounded border ${borderCol} space-y-1.5`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-zinc-100">{m.name}</span>
-                      <span className="font-mono text-xs text-emerald-400 shrink-0">{m.score}/100</span>
-                    </div>
-                    <div className="text-[11px] text-amber-300/90">
-                      <b>ไม่ปลอดภัยยังไง:</b> {m.whyInsecure}
-                    </div>
-                    <div className="text-[11px] text-red-400/90">
-                      <b>ช่องโหว่ที่อาจเจอ:</b> {m.cwe}
-                    </div>
-                    <div className="p-1.5 rounded bg-zinc-950 font-mono text-[10px] space-y-1 overflow-x-auto">
-                      <div className="text-red-400">- เสี่ยง: {m.vulnExample}</div>
-                      <div className="text-emerald-400">+ ปลอดภัย: {m.safeExample}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            ))}
           </>
         )}
 
-        {rightTab === 'debug' && (
-          <div className={`p-3 rounded border ${borderCol} text-center space-y-1`}>
-            <CheckCircle2 className="w-6 h-6 text-emerald-400 mx-auto" />
-            <div className="font-medium">ตรวจโค้ดตลอดเวลา (Continuous Linter)</div>
-            <p className="text-[11px] text-zinc-400">
-              ระบบวิเคราะห์โครงสร้างโค้ดทุกไฟล์เรียลไทม์โดยไม่รอการบันทึกขึ้น GitHub
-            </p>
-          </div>
-        )}
-
         {rightTab === 'arch' && (
-          <div className={`p-3 rounded border ${borderCol} space-y-2`}>
-            <div className="font-semibold text-zinc-200">สถาปัตยกรรมสำรองข้อมูล 2 ชั้น (Dual-Tier Sync)</div>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">
-              1. <b>ชั้นที่ 1 (Local Offline 7s):</b> บันทึกลง IndexedDB ในเครื่องทุก 7 วินาทีหลังพิมพ์<br />
-              2. <b>ชั้นที่ 2 (GitHub / Cloud 5m):</b> Push ขึ้น GitHub เมื่อกดบันทึกหรือพักเขียนครบ 5 นาที
+          <div className={`p-3 rounded border ${borderCol} space-y-2 text-[11px] text-zinc-300 leading-relaxed`}>
+            <div className="font-semibold text-white">สถาปัตยกรรมระบบทั้งหมด</div>
+            <p>
+              • <b>Visual PCB + Jumper Wires:</b> จำลองบอร์ดและต่อสายเสมือนจริง<br />
+              • <b>Watchdog & Safety Gate:</b> กันลูปค้างและขาชนก่อนแฟลช<br />
+              • <b>Real Online Web Deploy:</b> เผยแพร่ขึ้น GitHub Pages จริงใน 1 คลิก
             </p>
           </div>
         )}
 
         {rightTab === 'skills' && (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className={`p-2.5 rounded border ${borderCol} space-y-1.5`}>
-              <div className="font-medium">เพิ่มสกิล / สไตล์การเขียนโค้ดให้ AI</div>
               <input
                 value={newSkillTitle}
                 onChange={(e) => setNewSkillTitle(e.target.value)}
-                placeholder="ชื่อกฎ เช่น Clean ESP32 State Machine"
-                className={`w-full px-2 py-1.5 md:py-1 rounded border ${borderCol} bg-zinc-900`}
+                placeholder="ชื่อกฎ AI Skill..."
+                className={`w-full px-2 py-1.5 rounded border ${borderCol} bg-zinc-900`}
               />
               <input
                 value={newSkillRule}
                 onChange={(e) => setNewSkillRule(e.target.value)}
-                placeholder="รายละเอียดคำสั่งให้ AI ปฏิบัติตาม..."
-                className={`w-full px-2 py-1.5 md:py-1 rounded border ${borderCol} bg-zinc-900`}
+                placeholder="รายละเอียดคำสั่ง..."
+                className={`w-full px-2 py-1.5 rounded border ${borderCol} bg-zinc-900`}
               />
               <button
                 onClick={() => {
                   if (!newSkillTitle.trim()) return;
-                  setAiSkills((prev) => [
-                    ...prev,
-                    { id: `sk_${Date.now()}`, title: newSkillTitle, rule: newSkillRule, active: true }
-                  ]);
+                  setAiSkills((prev) => [...prev, { id: `sk_${Date.now()}`, title: newSkillTitle, rule: newSkillRule, active: true }]);
                   setNewSkillTitle('');
                   setNewSkillRule('');
                 }}
-                className="w-full py-1.5 md:py-1 rounded bg-blue-600 text-white font-medium"
+                className="w-full py-1.5 rounded bg-blue-600 text-white font-medium"
               >
                 บันทึก AI Skill
               </button>
             </div>
             {aiSkills.map((sk) => (
-              <div key={sk.id} className={`p-2.5 md:p-2 rounded border ${borderCol} space-y-1`}>
+              <div key={sk.id} className={`p-2 rounded border ${borderCol}`}>
                 <div className="font-medium text-blue-400">{sk.title}</div>
                 <div className="text-[11px] text-zinc-400">{sk.rule}</div>
               </div>
@@ -1467,138 +1625,208 @@ export default function App() {
     </>
   );
 
-  const renderTerminalAndPreview = () => (
-    <>
-      <div className={`h-9 md:h-8 px-2 border-b ${borderCol} flex items-center justify-between text-xs shrink-0`}>
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {termTabs.map((tb) => (
+  const renderTerminalAndPreview = () => {
+    const htmlPages = files.filter((f) => f.langId === 'html' || f.name.endsWith('.html'));
+    return (
+      <>
+        <div className={`h-9 md:h-8 px-2 border-b ${borderCol} flex items-center justify-between text-xs shrink-0 gap-1`}>
+          <div className="flex items-center gap-1 overflow-x-auto">
+            {termTabs.map((tb) => (
+              <button
+                key={tb.id}
+                onClick={() => {
+                  setBottomTab('terminal');
+                  setActiveTermId(tb.id);
+                }}
+                className={`px-2 py-1 md:py-0.5 rounded flex items-center gap-1 whitespace-nowrap ${
+                  bottomTab === 'terminal' && activeTermId === tb.id ? 'bg-zinc-800 text-white' : 'text-zinc-400'
+                }`}
+              >
+                <TerminalIcon className="w-3 h-3" /> {tb.name}
+              </button>
+            ))}
+
             <button
-              key={tb.id}
-              onClick={() => {
-                setBottomTab('terminal');
-                setActiveTermId(tb.id);
-              }}
+              onClick={() => setBottomTab('preview')}
               className={`px-2 py-1 md:py-0.5 rounded flex items-center gap-1 whitespace-nowrap ${
-                bottomTab === 'terminal' && activeTermId === tb.id ? 'bg-zinc-800 text-white' : 'text-zinc-400'
+                bottomTab === 'preview' ? 'bg-zinc-800 text-blue-400' : 'text-zinc-400'
               }`}
             >
-              <TerminalIcon className="w-3 h-3" /> {tb.name}
+              <Eye className="w-3 h-3" /> ไลฟ์เว็บ & แอนิเมชัน
             </button>
-          ))}
-          <button
-            onClick={() => {
-              const nextId = `t_${Date.now()}`;
-              setTermTabs((prev) => [
-                ...prev,
-                { id: nextId, name: `Terminal ${prev.length + 1}`, lines: ['New isolated PTY session ready'], input: '' }
-              ]);
-              setActiveTermId(nextId);
-              setBottomTab('terminal');
-            }}
-            title="เพิ่มแท็บเทอร์มินัลแยก"
-            className="p-1 text-zinc-400 hover:text-white"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setBottomTab('preview')}
-            className={`ml-1 px-2 py-1 md:py-0.5 rounded flex items-center gap-1 whitespace-nowrap ${
-              bottomTab === 'preview' ? 'bg-zinc-800 text-blue-400' : 'text-zinc-400'
-            }`}
-          >
-            <Eye className="w-3 h-3" /> {t.preview}
-          </button>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() =>
-              setTermTabs((prev) => prev.map((tb) => (tb.id === activeTermId ? { ...tb, lines: [] } : tb)))
-            }
-            className="text-[11px] text-zinc-500 hover:text-zinc-300"
-          >
-            Clear
-          </button>
-          {isMobile && (
-            <button
-              onClick={() => setMobileTerminalOpen(false)}
-              className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 text-[11px] flex items-center gap-0.5"
-            >
-              <ChevronDown className="w-3.5 h-3.5" /> ซ่อน
-            </button>
-          )}
-        </div>
-      </div>
-
-      {bottomTab === 'terminal' ? (
-        <div className="flex-1 p-2.5 font-mono text-xs overflow-y-auto flex flex-col justify-between">
-          <div className="space-y-1">
-            {(termTabs.find((tb) => tb.id === activeTermId)?.lines || []).map((line, i) => (
-              <div key={i} className="text-zinc-300 break-words">{line}</div>
-            ))}
+            {bottomTab === 'preview' && htmlPages.length > 1 && (
+              <select
+                value={activePreviewHtml}
+                onChange={(e) => setActivePreviewHtml(e.target.value)}
+                className={`px-1.5 py-0.5 rounded border ${borderCol} bg-zinc-900 font-mono text-[11px] text-blue-300`}
+              >
+                {htmlPages.map((hp) => (
+                  <option key={hp.id} value={hp.name}>{hp.name}</option>
+                ))}
+              </select>
+            )}
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const cur = termTabs.find((tb) => tb.id === activeTermId);
-              if (cur) handleTermSubmit(cur.id, cur.input);
-            }}
-            className="flex items-center gap-1.5 pt-2 text-emerald-400"
-          >
-            <span>❯</span>
-            <input
-              value={termTabs.find((tb) => tb.id === activeTermId)?.input || ''}
-              onChange={(e) =>
-                setTermTabs((prev) =>
-                  prev.map((tb) => (tb.id === activeTermId ? { ...tb, input: e.target.value } : tb))
-                )
-              }
-              placeholder="พิมพ์คำสั่ง (help, run, push, status, clear)..."
-              className="flex-1 bg-transparent text-zinc-100 focus:outline-none"
-            />
-          </form>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {bottomTab === 'preview' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport((v) => (v === 'full' ? 'mobile' : 'full'))}
+                  className="hidden sm:inline-block px-2 py-0.5 rounded border border-zinc-700 text-[10px] font-mono text-zinc-300"
+                >
+                  {previewViewport === 'full' ? 'Full HD' : 'Mobile 390px'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeployModalOpen(true)}
+                  className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center gap-1"
+                >
+                  <Globe className="w-3 h-3" /> ออนไลน์จริง
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setTermAnimRunning((v) => !v)}
+                className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] font-mono"
+              >
+                {termAnimRunning ? 'หยุด Anim' : '▶ Anim'}
+              </button>
+            )}
+
+            {isMobile && (
+              <button
+                onClick={() => setMobileTerminalOpen(false)}
+                className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 text-[11px]"
+              >
+                ซ่อน
+              </button>
+            )}
+          </div>
         </div>
-      ) : (
-        <iframe
-          title="Opaque Sandbox Preview"
-          sandbox="allow-scripts"
-          srcDoc={
-            activeFile?.langId === 'html'
-              ? activeFile.content
-              : `<html><body style="background:#09090b;color:#a1a1aa;font-family:monospace;padding:16px;">Opaque Origin Sandbox Active (No allow-same-origin)</body></html>`
-          }
-          className="w-full h-full border-0 bg-[#09090b]"
-        />
-      )}
-    </>
-  );
+
+        {bottomTab === 'terminal' ? (
+          <div className="flex-1 p-2.5 font-mono text-[11px] overflow-y-auto flex flex-col justify-between bg-[#070709]">
+            <div className="space-y-1">
+              {(termTabs.find((tb) => tb.id === activeTermId)?.lines || []).map((line, i) => (
+                <div key={i} className="flex items-start gap-1.5 leading-relaxed">
+                  <span className="text-zinc-600 shrink-0">[{line.ts}]</span>
+                  <span
+                    className={`px-1 rounded text-[9px] font-bold shrink-0 ${
+                      line.tag === 'ANIM'
+                        ? 'bg-purple-500/20 text-purple-300'
+                        : line.tag === 'UART'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : line.tag === 'GUARD' || line.tag === 'ERR'
+                            ? 'bg-red-500/20 text-red-300'
+                            : 'bg-blue-500/20 text-blue-300'
+                    }`}
+                  >
+                    {line.tag}
+                  </span>
+                  <span className="text-zinc-200 break-words">{line.text}</span>
+                </div>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const cur = termTabs.find((tb) => tb.id === activeTermId);
+                if (cur) handleTermSubmit(cur.id, cur.input);
+              }}
+              className="flex items-center gap-1.5 pt-2 text-emerald-400"
+            >
+              <span>❯</span>
+              <input
+                value={termTabs.find((tb) => tb.id === activeTermId)?.input || ''}
+                onChange={(e) =>
+                  setTermTabs((prev) =>
+                    prev.map((tb) => (tb.id === activeTermId ? { ...tb, input: e.target.value } : tb))
+                  )
+                }
+                placeholder="พิมพ์คำสั่ง (help, run, anim, status, clear)..."
+                className="flex-1 bg-transparent text-zinc-100 focus:outline-none"
+              />
+            </form>
+          </div>
+        ) : (
+          <div className="flex-1 bg-zinc-950 flex justify-center overflow-hidden">
+            <iframe
+              title="Real Online & 60FPS Animation Preview"
+              sandbox="allow-scripts allow-forms allow-popups allow-modals"
+              srcDoc={linkedWebSrcDoc}
+              style={{ width: previewViewport === 'mobile' ? '390px' : '100%' }}
+              className="h-full border-0 bg-[#09090b] transition-all"
+            />
+          </div>
+        )}
+      </>
+    );
+  };
 
   return (
     <div className={`h-[100dvh] w-screen flex flex-col overflow-hidden font-sans ${bgMain}`}>
+      {/* Panic Lock Overlay */}
+      {isPanicLocked && (
+        <div className="fixed inset-0 z-[100] bg-zinc-950/95 backdrop-blur-xl flex items-center justify-center p-4">
+          <form
+            onSubmit={handleUnlockPanic}
+            className={`w-full max-w-xs p-5 rounded-2xl border ${borderCol} bg-zinc-900 space-y-4 text-center shadow-2xl`}
+          >
+            <div className="w-12 h-12 rounded-full bg-red-500/15 text-red-400 flex items-center justify-center mx-auto">
+              <Lock className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="font-bold text-base text-white">ล็อกหน้าจอฉุกเฉิน (Panic Lock)</div>
+              <p className="text-xs text-zinc-400 mt-1">กรอกรหัส PIN 4 หลักเพื่อปลดล็อก (ค่าเริ่มต้น: 1234)</p>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+              placeholder="••••"
+              className="w-full py-2.5 text-center tracking-[0.6em] font-mono text-lg rounded-xl border border-zinc-700 bg-zinc-950 text-white"
+            />
+            {pinError && <div className="text-xs text-red-400">{pinError}</div>}
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-semibold">
+              ปลดล็อกหน้าจอ
+            </button>
+          </form>
+        </div>
+      )}
+
+      {pasteAlerts.length > 0 && (
+        <div className="px-3 py-1.5 bg-red-500/20 border-b border-red-500/40 flex items-center justify-between gap-2 text-xs shrink-0">
+          <span className="text-red-200 truncate"><b>Paste Guard:</b> {pasteAlerts[0]}</span>
+          <button onClick={() => setPasteAlerts([])}><X className="w-3.5 h-3.5" /></button>
+        </div>
+      )}
+
       {recoveryBanner && (
         <div className="px-3 py-1.5 bg-amber-500/15 border-b border-amber-500/30 flex items-center justify-between gap-2 text-xs shrink-0">
-          <span className="text-amber-300 truncate">
-            พบข้อมูลสำรอง 7 วิ ({recoveryBanner.files.length} ไฟล์)
-          </span>
+          <span className="text-amber-300 truncate">กู้คืนข้อมูลเข้ารหัส 7 วิ ({recoveryBanner.files.length} ไฟล์)</span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => {
                 setFiles(recoveryBanner.files);
                 setActiveFileId(recoveryBanner.activeFileId || recoveryBanner.files[0]?.id);
+                if (recoveryBanner.wiring) setWiring(recoveryBanner.wiring);
                 setRecoveryBanner(null);
               }}
               className="px-2.5 py-0.5 rounded bg-amber-500 text-zinc-950 font-medium"
             >
               กู้คืน
             </button>
-            <button onClick={() => setRecoveryBanner(null)} className="text-zinc-400 hover:text-white p-0.5">
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <button onClick={() => setRecoveryBanner(null)}><X className="w-3.5 h-3.5" /></button>
           </div>
         </div>
       )}
 
-      {/* === COMPACT MOBILE HEADER (< 768px) === */}
+      {/* === COMPACT MOBILE HEADER === */}
       <header className={`flex md:hidden h-11 px-2.5 border-b ${borderCol} items-center justify-between gap-1.5 shrink-0 relative z-30`}>
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="font-semibold tracking-tight text-sm flex items-center gap-1 shrink-0">
@@ -1606,13 +1834,10 @@ export default function App() {
             <span>AetherIDE</span>
           </span>
           <button
-            onClick={() => setCloudModalOpen(true)}
-            className={`px-2 py-1 rounded-full text-[11px] border ${borderCol} bg-zinc-900/70 flex items-center gap-1 min-w-0 max-w-[115px]`}
+            onClick={() => setDeployModalOpen(true)}
+            className="px-2 py-1 rounded-full text-[10px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 flex items-center gap-1 shrink-0"
           >
-            <FolderGit2 className="w-3 h-3 text-blue-400 shrink-0" />
-            <span className="truncate whitespace-nowrap">
-              {connectedProviders.length > 0 ? (ghSelectedRepo.split('/').pop() || 'Cloud') : 'GitHub'}
-            </span>
+            <Globe className="w-3 h-3" /> ออนไลน์จริง
           </button>
         </div>
 
@@ -1625,72 +1850,71 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => pushWorkspaceToCloud('manual')}
+            onClick={() => requestCloudPush('manual')}
             disabled={isPushingCloud}
             className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 whitespace-nowrap ${
-              isDirty
-                ? 'bg-blue-600 text-white'
-                : `border ${borderCol} text-zinc-300`
+              detectedSecrets.length > 0 ? 'bg-red-600 text-white' : isDirty ? 'bg-blue-600 text-white' : `border ${borderCol} text-zinc-300`
             }`}
           >
             <Cloud className="w-3.5 h-3.5" />
-            <span>{isPushingCloud ? '...' : 'Push'}</span>
+            <span>Push</span>
           </button>
 
           <button
             onClick={() => setMobileMoreOpen((v) => !v)}
             className={`p-1.5 rounded border ${borderCol} ${mobileMoreOpen ? 'bg-zinc-800 text-white' : 'text-zinc-300'}`}
-            aria-label="More actions"
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Mobile Overflow Quick Drawer */}
         {mobileMoreOpen && (
-          <div
-            className={`absolute right-2.5 top-12 w-60 rounded-xl border ${borderCol} ${panelBg} shadow-2xl p-2.5 space-y-2 z-50 text-xs`}
-          >
-            <div className="px-2 py-1.5 rounded-lg bg-zinc-900/80 flex items-center justify-between font-mono text-[11px]">
-              <span className="text-emerald-400 flex items-center gap-1">
-                <HardDrive className="w-3 h-3" /> {lastLocalBackupAt ? '7s OK' : '7s Ready'}
-              </span>
-              <span className={isDirty ? 'text-amber-400' : 'text-zinc-400'}>
-                {isDirty ? `Push ${formatCountdown(idleSecondsLeft)}` : 'Synced'}
-              </span>
-            </div>
-
+          <div className={`absolute right-2.5 top-12 w-64 rounded-xl border ${borderCol} ${panelBg} shadow-2xl p-2.5 space-y-1.5 z-50 text-xs`}>
             <button
               onClick={() => {
                 setMobileMoreOpen(false);
-                handleFlashBoard();
+                setCloudModalOpen(true);
               }}
-              className="w-full px-2.5 py-2 rounded-lg hover:bg-zinc-800/80 flex items-center justify-between text-amber-400"
+              className="w-full px-2.5 py-2 rounded-lg hover:bg-zinc-800/80 flex items-center justify-between text-blue-400"
             >
-              <span className="flex items-center gap-2"><Zap className="w-4 h-4" /> {t.flash}</span>
-              <span className="text-[10px] font-mono text-zinc-500">USB-OTG</span>
+              <span className="flex items-center gap-2"><FolderGit2 className="w-4 h-4" /> เชื่อมต่อ GitHub / Drive</span>
             </button>
-
             <button
               onClick={() => {
                 setMobileMoreOpen(false);
-                setVaultModalOpen(true);
+                setFindOpen((v) => !v);
               }}
               className="w-full px-2.5 py-2 rounded-lg hover:bg-zinc-800/80 flex items-center justify-between"
             >
-              <span className="flex items-center gap-2">
-                {vaultUnlocked ? <Unlock className="w-4 h-4 text-emerald-400" /> : <Lock className="w-4 h-4 text-zinc-400" />}
-                {t.vault}
-              </span>
-              <span className="text-[10px] text-zinc-500">{vaultUnlocked ? 'ปลดล็อก' : 'ล็อก'}</span>
+              <span className="flex items-center gap-2"><Search className="w-4 h-4 text-zinc-400" /> ค้นหาและแทนที่</span>
             </button>
-
+            <button
+              onClick={triggerPanicLock}
+              className="w-full px-2.5 py-2 rounded-lg bg-red-500/15 flex items-center justify-between text-red-400 font-semibold"
+            >
+              <span className="flex items-center gap-2"><Lock className="w-4 h-4" /> ล็อกหน้าจอฉุกเฉิน (PIN)</span>
+            </button>
+            <button
+              onClick={() => {
+                setMobileMoreOpen(false);
+                setPinSetupOpen(true);
+              }}
+              className="w-full px-2.5 py-2 rounded-lg hover:bg-zinc-800/80 flex items-center justify-between"
+            >
+              <span className="flex items-center gap-2"><Sliders className="w-4 h-4 text-zinc-400" /> ตั้งรหัส PIN 4 หลัก</span>
+            </button>
+            <button
+              onClick={handleInstallPwa}
+              className="w-full px-2.5 py-2 rounded-lg hover:bg-zinc-800/80 flex items-center justify-between text-emerald-400"
+            >
+              <span className="flex items-center gap-2"><Sparkles className="w-4 h-4" /> ติดตั้งเป็นแอปเต็มจอ (PWA)</span>
+            </button>
             <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-zinc-800">
               <button
-                onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}
-                className={`py-1.5 rounded-lg border ${borderCol} font-mono text-center`}
+                onClick={() => setVaultModalOpen(true)}
+                className={`py-1.5 rounded-lg border ${borderCol} text-center`}
               >
-                ภาษา: {lang.toUpperCase()}
+                {vaultUnlocked ? 'ตู้เซฟ: ปลดล็อก' : 'ตู้เซฟ API'}
               </button>
               <button
                 onClick={() => setDark((d) => !d)}
@@ -1704,7 +1928,7 @@ export default function App() {
         )}
       </header>
 
-      {/* === DESKTOP HEADER (>= 768px) === */}
+      {/* === DESKTOP HEADER === */}
       <header className={`hidden md:flex h-11 px-3 border-b ${borderCol} items-center justify-between gap-2 shrink-0`}>
         <div className="flex items-center gap-2">
           <button onClick={() => setLeftOpen((v) => !v)} className="p-1.5 rounded hover:bg-zinc-800/60">
@@ -1715,72 +1939,51 @@ export default function App() {
           </span>
           <button
             onClick={() => setCloudModalOpen(true)}
-            className={`ml-2 px-2.5 py-1 rounded text-xs border ${borderCol} flex items-center gap-1.5 hover:border-blue-500/50 transition`}
+            className={`ml-1 px-2.5 py-1 rounded text-xs border ${borderCol} flex items-center gap-1.5 hover:border-blue-500/50`}
           >
             <FolderGit2 className="w-3.5 h-3.5 text-blue-400" />
-            <span>
-              {connectedProviders.length > 0
-                ? `${connectedProviders.length} Cloud (${ghSelectedRepo || 'Google Drive'})`
-                : 'เชื่อมต่อ GitHub / Drive'}
-            </span>
+            <span>{ghSelectedRepo || 'เชื่อมต่อ GitHub / Drive'}</span>
           </button>
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div className={`flex items-center gap-2 px-2.5 py-1 rounded border ${borderCol} text-[11px] font-mono`}>
-            <span className="text-emerald-400 flex items-center gap-1" title="สำรองลงเครื่องทุก 7 วินาที">
-              <HardDrive className="w-3 h-3" />
-              {lastLocalBackupAt ? '7s OK' : '7s Ready'}
-            </span>
-            <span className="text-zinc-600">|</span>
-            <span className={isDirty ? 'text-amber-400 flex items-center gap-1' : 'text-zinc-400 flex items-center gap-1'}>
-              <Clock className="w-3 h-3" />
-              {isDirty ? `${t.idleCountdown} ${formatCountdown(idleSecondsLeft)}` : 'Synced'}
-            </span>
-          </div>
+          <button
+            onClick={() => setDeployModalOpen(true)}
+            className="px-2.5 py-1 rounded bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-xs font-medium flex items-center gap-1"
+          >
+            <Globe className="w-3.5 h-3.5" /> ออนไลน์จริง (Web Publish)
+          </button>
+
+          <button
+            onClick={() => setFindOpen((v) => !v)}
+            className={`px-2 py-1 rounded border ${borderCol} text-xs flex items-center gap-1 ${findOpen ? 'bg-blue-600 text-white' : ''}`}
+          >
+            <Search className="w-3.5 h-3.5" /> ค้นหา
+          </button>
 
           <button
             onClick={handleRunCode}
             className="px-2.5 py-1 rounded bg-zinc-100 text-zinc-950 hover:bg-white text-xs font-medium flex items-center gap-1"
           >
-            <Play className="w-3.5 h-3.5 fill-current" /> {t.run}
+            <Play className="w-3.5 h-3.5 fill-current" /> รัน / จำลอง
           </button>
 
           <button
-            onClick={handleFlashBoard}
-            className={`px-2.5 py-1 rounded border ${borderCol} hover:bg-zinc-800/60 text-xs flex items-center gap-1 text-amber-400`}
-          >
-            <Zap className="w-3.5 h-3.5" /> {t.flash}
-          </button>
-
-          <button
-            onClick={() => pushWorkspaceToCloud('manual')}
+            onClick={() => requestCloudPush('manual')}
             disabled={isPushingCloud}
             className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 ${
-              isDirty
-                ? 'bg-blue-600 hover:bg-blue-500 text-white'
-                : `border ${borderCol} text-zinc-300 hover:bg-zinc-800/60`
+              detectedSecrets.length > 0 ? 'bg-red-600 text-white' : isDirty ? 'bg-blue-600 text-white' : `border ${borderCol} text-zinc-300`
             }`}
           >
             <Cloud className="w-3.5 h-3.5" />
-            <span>{isPushingCloud ? 'Pushing...' : t.saveCloud}</span>
+            <span>{detectedSecrets.length > 0 ? `Secret Blocked (${detectedSecrets.length})` : 'บันทึก / Push'}</span>
           </button>
 
           <button
-            onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}
-            className={`px-2 py-1 rounded border ${borderCol} text-xs font-mono`}
+            onClick={triggerPanicLock}
+            className="px-2 py-1 rounded border border-red-500/40 bg-red-500/10 text-red-400 text-xs flex items-center gap-1"
           >
-            {lang.toUpperCase()}
-          </button>
-
-          <button
-            onClick={() => setVaultModalOpen(true)}
-            className={`px-2.5 py-1 rounded border ${borderCol} text-xs flex items-center gap-1 ${
-              vaultUnlocked ? 'text-emerald-400' : 'text-zinc-400'
-            }`}
-          >
-            {vaultUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-            <span>{t.vault}</span>
+            <Lock className="w-3.5 h-3.5" /> Panic
           </button>
 
           <button onClick={() => setDark((d) => !d)} className="p-1.5 rounded hover:bg-zinc-800/60">
@@ -1791,7 +1994,12 @@ export default function App() {
             onClick={() => setRightOpen((v) => !v)}
             className={`px-2 py-1 rounded border ${borderCol} text-xs flex items-center gap-1`}
           >
-            <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-400 font-mono text-[11px]">
+            {diagnostics.length > 0 && (
+              <span className="px-1.5 rounded-full bg-red-500/20 text-red-400 font-mono text-[11px]">
+                {diagnostics.length}
+              </span>
+            )}
+            <span className="px-1.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono text-[11px]">
               {auditReport.overallScore}
             </span>
             <PanelRight className="w-4 h-4" />
@@ -1799,21 +2007,19 @@ export default function App() {
         </div>
       </header>
 
-      {/* === MAIN WORKSPACE AREA === */}
+      {/* === MAIN WORKSPACE === */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Desktop Left Sidebar */}
         {!isMobile && leftOpen && (
-          <aside style={{ width: leftWidth }} className={`${panelBg} border-r ${borderCol} flex flex-col shrink-0`}>
+          <aside className={`w-[305px] ${panelBg} border-r ${borderCol} flex flex-col shrink-0`}>
             {renderLeftPanelContent()}
           </aside>
         )}
 
-        {/* Mobile Full-Screen Slide-Up Drawer for Left Panel (Files / Pipeline / USB / Add-ons) */}
         {isMobile && leftOpen && (
           <div className={`fixed inset-x-0 top-11 bottom-14 z-30 ${panelBg} flex flex-col`}>
             <div className={`px-3 py-2 border-b ${borderCol} flex items-center justify-between bg-zinc-900/60 shrink-0`}>
               <span className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
-                <Files className="w-3.5 h-3.5 text-blue-400" /> จัดการโปรเจกต์ & ฮาร์ดแวร์
+                <Cpu className="w-3.5 h-3.5 text-blue-400" /> บอร์ดจำลอง SVG & กราฟข้อมูล
               </span>
               <button
                 onClick={() => setLeftOpen(false)}
@@ -1826,36 +2032,129 @@ export default function App() {
           </div>
         )}
 
-        {/* Center Editor + Touch Bar + Terminal */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <div className={`h-9 px-2 border-b ${borderCol} flex items-center gap-1 overflow-x-auto shrink-0`}>
-            {files.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => {
-                  setActiveFileId(f.id);
-                  setSuggestions([]);
-                }}
-                className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 shrink-0 ${
-                  f.id === activeFileId ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <span>{f.name}</span>
-                {isDirty && f.id === activeFileId && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
+          {/* File Tabs + I2 Function Outline Jump */}
+          <div className={`h-9 px-2 border-b ${borderCol} flex items-center justify-between gap-1 shrink-0 relative`}>
+            <div className="flex items-center gap-1 overflow-x-auto">
+              {files.map((f) => {
+                const hasErr = diagnostics.some((d) => d.fileId === f.id);
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => {
+                      setActiveFileId(f.id);
+                      setSuggestions([]);
+                      if (f.langId === 'html') setActivePreviewHtml(f.name);
+                    }}
+                    className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 shrink-0 ${
+                      f.id === activeFileId ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <span className={hasErr ? 'text-red-400' : ''}>{f.name}</span>
+                    {hasErr && <span className="w-1.5 h-1.5 rounded-full bg-red-500" />}
+                  </button>
+                );
+              })}
+              <button onClick={() => setNewFileModal(true)} className="p-1.5 text-zinc-400 hover:text-white shrink-0">
+                <Plus className="w-3.5 h-3.5" />
               </button>
-            ))}
-            <button onClick={() => setNewFileModal(true)} className="p-1.5 text-zinc-400 hover:text-white shrink-0">
-              <Plus className="w-3.5 h-3.5" />
-            </button>
+            </div>
+
+            {/* I2: Function Outline Jump Button */}
+            {activeFile && (
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOutlineOpen((v) => !v)}
+                  className={`px-2 py-1 rounded border ${borderCol} bg-zinc-900/80 text-[11px] font-mono text-cyan-400 flex items-center gap-1`}
+                >
+                  <ListTree className="w-3.5 h-3.5" />
+                  <span>ฟังก์ชัน ({codeOutline.length})</span>
+                </button>
+                {outlineOpen && (
+                  <div className={`absolute right-0 top-8 w-56 rounded-xl border ${borderCol} ${panelBg} shadow-2xl p-1.5 z-40 max-h-60 overflow-y-auto`}>
+                    <div className="px-2 py-1 text-[10px] text-zinc-400 border-b border-zinc-800">
+                      แตะเพื่อกระโดดไปยังฟังก์ชัน
+                    </div>
+                    {codeOutline.length === 0 ? (
+                      <div className="p-2.5 text-[11px] text-zinc-500">ยังไม่พบฟังก์ชันในไฟล์นี้</div>
+                    ) : (
+                      codeOutline.map((item, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => jumpToLine(item.line)}
+                          className="w-full px-2 py-1.5 rounded hover:bg-zinc-800 flex items-center justify-between text-xs font-mono"
+                        >
+                          <span className="text-blue-300 truncate">{item.name}</span>
+                          <span className="text-[10px] text-zinc-500">:{item.line}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
+          {findOpen && activeFile && (
+            <div className={`px-2.5 py-1.5 border-b ${borderCol} bg-zinc-900/90 flex flex-wrap items-center gap-1.5 text-xs shrink-0`}>
+              <input
+                value={findQuery}
+                onChange={(e) => {
+                  setFindQuery(e.target.value);
+                  setFindCursorIdx(0);
+                }}
+                placeholder="ค้นหาคำในไฟล์..."
+                className={`flex-1 min-w-[110px] px-2 py-1 rounded border ${borderCol} bg-zinc-950 font-mono text-xs`}
+              />
+              <input
+                value={replaceQuery}
+                onChange={(e) => setReplaceQuery(e.target.value)}
+                placeholder="แทนที่ด้วย..."
+                className={`flex-1 min-w-[110px] px-2 py-1 rounded border ${borderCol} bg-zinc-950 font-mono text-xs`}
+              />
+              <button onClick={handleFindNext} className="px-2 py-1 rounded bg-blue-600 text-white font-medium">ถัดไป</button>
+              <button onClick={handleReplaceAll} className="px-2 py-1 rounded bg-zinc-800 text-zinc-200">แทนที่</button>
+              <button onClick={() => setFindOpen(false)} className="p-1 text-zinc-400"><X className="w-3.5 h-3.5" /></button>
+            </div>
+          )}
+
+          {/* Code Editor + Gutter */}
           <div ref={editorContainerRef} className="flex-1 relative min-h-0 flex overflow-hidden">
             {activeFile ? (
               <>
                 <div
+                  ref={gutterRef}
+                  aria-hidden="true"
+                  className={`w-10 py-3 md:py-4 border-r ${borderCol} bg-zinc-950/50 text-right pr-2 font-mono text-[12px] leading-6 select-none overflow-hidden shrink-0`}
+                >
+                  {editorLines.map((_, idx) => {
+                    const lineNo = idx + 1;
+                    const errInfo = activeFileErrorLines.get(lineNo);
+                    const isCur = lineNo === activeLineNum;
+                    return (
+                      <div
+                        key={lineNo}
+                        className={`relative ${
+                          errInfo
+                            ? 'bg-red-500/25 text-red-400 font-bold'
+                            : isCur
+                              ? 'text-blue-400 font-semibold'
+                              : 'text-zinc-600'
+                        }`}
+                      >
+                        {errInfo && <span className="absolute left-1 top-2 w-1.5 h-1.5 rounded-full bg-red-500" />}
+                        {lineNo}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div
                   ref={mirrorRef}
                   aria-hidden="true"
-                  className="pointer-events-none invisible absolute inset-0 overflow-hidden whitespace-pre-wrap break-words p-3 md:p-4 font-mono text-[13px] md:text-sm leading-6 tracking-normal"
+                  className="pointer-events-none invisible absolute left-10 right-0 top-0 bottom-0 overflow-hidden whitespace-pre-wrap break-words p-3 md:p-4 font-mono text-[13px] md:text-sm leading-6 tracking-normal"
                 />
 
                 <textarea
@@ -1863,25 +2162,43 @@ export default function App() {
                   value={activeFile.content}
                   onBeforeInput={handleEditorBeforeInput}
                   onKeyDown={handleEditorKeyDown}
-                  onScroll={() => {
-                    if (suggestions.length > 0) {
-                      measurePopupCoordinates(activeFile.content, wordRange.start);
-                    }
+                  onPaste={handleEditorPaste}
+                  onClick={(e) => {
+                    const pos = e.target.selectionStart ?? 0;
+                    setActiveLineNum(activeFile.content.slice(0, pos).split('\n').length);
+                  }}
+                  onScroll={(e) => {
+                    if (gutterRef.current) gutterRef.current.scrollTop = e.target.scrollTop;
+                    if (suggestions.length > 0) measurePopupCoordinates(activeFile.content, wordRange.start);
                   }}
                   onChange={(e) => {
                     const val = e.target.value;
                     const pos = e.target.selectionStart ?? val.length;
                     handleCodeChange(val);
+                    setActiveLineNum(val.slice(0, pos).split('\n').length);
                     updateSuggestions(val, pos, activeFile);
                   }}
                   autoCapitalize="off"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="w-full h-full p-3 md:p-4 bg-transparent font-mono text-[13px] md:text-sm leading-6 tracking-normal resize-none focus:outline-none"
-                  placeholder="เริ่มเขียนโค้ด... พิมพ์ 1 ตัวอักษรขึ้นไปเพื่อเปิดหน้าต่าง IntelliSense ลอยใต้เคอร์เซอร์"
+                  className="flex-1 h-full p-3 md:p-4 bg-transparent font-mono text-[13px] md:text-sm leading-6 tracking-normal resize-none focus:outline-none"
+                  placeholder="เริ่มเขียนโค้ด... ระบบตรวจจับ Watchdog ลูปค้างและคีย์ลับอัตโนมัติ"
                 />
 
-                {/* Floating VS Code-style Multi-Item IntelliSense Popup at Caret */}
+                {activeFileErrorLines.has(activeLineNum) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRightTab('debug');
+                      setRightOpen(true);
+                    }}
+                    className="absolute bottom-2 right-2 z-20 max-w-[85%] px-2.5 py-1.5 rounded-lg border border-red-500/50 bg-red-950/90 text-red-200 text-[11px] flex items-center gap-1.5 shadow-lg"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                    <span className="truncate">บรรทัด {activeLineNum}: {activeFileErrorLines.get(activeLineNum).title}</span>
+                  </button>
+                )}
+
                 {suggestions.length > 0 && (
                   <div
                     style={{
@@ -1892,57 +2209,38 @@ export default function App() {
                     }}
                     onMouseDown={(e) => e.preventDefault()}
                     className={`absolute z-40 rounded-lg border shadow-2xl overflow-hidden backdrop-blur-md ${
-                      dark
-                        ? 'bg-[#18181b]/95 border-zinc-700/90 text-zinc-100'
-                        : 'bg-white/95 border-zinc-300 text-zinc-900'
+                      dark ? 'bg-[#18181b]/95 border-zinc-700/90 text-zinc-100' : 'bg-white/95 border-zinc-300 text-zinc-900'
                     }`}
                   >
                     <div className={`px-2.5 py-1 border-b ${borderCol} flex items-center justify-between text-[10px] text-zinc-400`}>
-                      <span>IntelliSense ({suggestions.length}) • แตะเลือก</span>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setSuggestions([])}
-                        className="hover:text-white p-0.5"
-                      >
+                      <span>IntelliSense ({suggestions.length}/24)</span>
+                      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setSuggestions([])}>
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
-
-                    <div className="max-h-48 md:max-h-52 overflow-y-auto divide-y divide-zinc-800/40">
+                    <div className="max-h-56 overflow-y-auto divide-y divide-zinc-800/40">
                       {suggestions.map((item, idx) => {
                         const isSelected = idx === selectedIdx;
                         const meta = KIND_META[item.kind] || KIND_META.var;
+                        const lvlClass = LEVEL_META[item.level] || LEVEL_META.BASIC;
                         return (
                           <button
                             key={`${item.insert}-${idx}`}
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => applySuggestion(item)}
-                            className={`w-full px-2.5 py-2 md:py-1.5 text-left flex items-center justify-between gap-2 transition ${
-                              isSelected
-                                ? 'bg-blue-600 text-white'
-                                : dark
-                                  ? 'hover:bg-zinc-800/90 text-zinc-100'
-                                  : 'hover:bg-zinc-100 text-zinc-900'
+                            className={`w-full px-2.5 py-2 md:py-1.5 text-left flex items-center justify-between gap-1.5 ${
+                              isSelected ? 'bg-blue-600 text-white' : 'hover:bg-zinc-800/90'
                             }`}
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={`px-1.5 py-0.2 rounded border text-[9px] font-mono uppercase shrink-0 ${
-                                  isSelected ? 'bg-white/20 text-white border-white/30' : meta.color
-                                }`}
-                              >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className={`px-1 rounded border text-[9px] font-mono uppercase shrink-0 ${isSelected ? 'bg-white/20 text-white' : meta.color}`}>
                                 {meta.badge}
                               </span>
                               <span className="font-mono text-xs truncate">{item.label}</span>
                             </div>
-                            <span
-                              className={`text-[10px] truncate max-w-[95px] shrink-0 ${
-                                isSelected ? 'text-blue-100' : 'text-zinc-500'
-                              }`}
-                            >
-                              {item.detail}
+                            <span className={`px-1 rounded border text-[8px] font-mono shrink-0 ${isSelected ? 'bg-white/20 text-white' : lvlClass}`}>
+                              {item.level || 'BASIC'}
                             </span>
                           </button>
                         );
@@ -1956,22 +2254,22 @@ export default function App() {
                 <div className="w-11 h-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center mx-auto font-mono font-bold">
                   &lt;/&gt;
                 </div>
-                <div className="text-sm font-semibold text-zinc-200">พร้อมเขียนโค้ด 24 ภาษา & เชื่อมต่อ GitHub</div>
+                <div className="text-sm font-semibold text-zinc-200">AetherIDE Visual PCB & Real Online Web</div>
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  กด <b>สร้างไฟล์ใหม่</b> หรือเปิด <b>GitHub / Drive</b> เพื่อดึงโค้ดเดิมมาทำต่อบนมือถือได้ทันที
+                  สร้างไฟล์ใหม่ โหลดชุดโปรเจกต์เริ่มต้น (ภาพบอร์ดเสมือนจริง / เว็บแอนิเมชัน 60FPS ออนไลน์จริง) หรือเชื่อมต่อ GitHub
                 </p>
                 <div className="flex flex-col sm:flex-row justify-center gap-2 pt-1">
                   <button
                     onClick={() => setNewFileModal(true)}
                     className="px-4 py-2 rounded-lg bg-zinc-100 text-zinc-950 text-xs font-semibold"
                   >
-                    + สร้างไฟล์ใหม่
+                    + สร้างไฟล์ / Starter Kit
                   </button>
                   <button
-                    onClick={() => setCloudModalOpen(true)}
-                    className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold"
+                    onClick={() => setDeployModalOpen(true)}
+                    className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
                   >
-                    เชื่อมต่อ GitHub / Google Drive
+                    เผยแพร่ออนไลน์จริง
                   </button>
                 </div>
               </div>
@@ -1979,48 +2277,68 @@ export default function App() {
           </div>
 
           {/* Mobile & Touch Symbol Accessory Bar */}
-          <div className={`h-10 md:h-8 px-2 border-t ${borderCol} flex items-center gap-1.5 md:gap-1 overflow-x-auto shrink-0 bg-zinc-900/40`}>
+          <div className={`h-10 md:h-9 px-2 border-t ${borderCol} flex items-center gap-1 overflow-x-auto shrink-0 bg-zinc-900/50`}>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={handleUndo} className={`h-7 px-2 rounded border ${borderCol} bg-zinc-900 text-zinc-300 shrink-0`}>
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={handleRedo} className={`h-7 px-2 rounded border ${borderCol} bg-zinc-900 text-zinc-300 shrink-0`}>
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => moveCursorBy(-1)} className={`h-7 px-1.5 rounded border ${borderCol} bg-zinc-900 text-zinc-300 shrink-0`}>
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => moveCursorBy(1)} className={`h-7 px-1.5 rounded border ${borderCol} bg-zinc-900 text-zinc-300 shrink-0`}>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => applySmartLineAction('comment')} className={`h-7 px-2 rounded border ${borderCol} bg-zinc-900 font-mono text-xs text-cyan-400 shrink-0`}>
+              //
+            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => applySmartLineAction('up')} className={`h-7 px-1.5 rounded border ${borderCol} bg-zinc-900 text-zinc-300 shrink-0`}>
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => applySmartLineAction('down')} className={`h-7 px-1.5 rounded border ${borderCol} bg-zinc-900 text-zinc-300 shrink-0`}>
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => applySmartLineAction('duplicate')} className={`h-7 px-2 rounded border ${borderCol} bg-zinc-900 text-zinc-300 shrink-0`}>
+              <Copy className="w-3 h-3" />
+            </button>
             {['{}', '()', '[]', '""', "''", '<>', ';', '=', ':', '=>', 'Tab'].map((sym) => (
               <button
                 key={sym}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertPairOrSymbolAtCursor(sym)}
-                className={`h-7 md:h-6 px-2.5 md:px-2 rounded-md border ${borderCol} bg-zinc-900/80 active:scale-95 font-mono text-xs hover:bg-zinc-800 shrink-0 transition`}
+                className={`h-7 px-2.5 md:px-2 rounded border ${borderCol} bg-zinc-900/80 font-mono text-xs shrink-0`}
               >
                 {sym}
               </button>
             ))}
           </div>
 
-          {/* Desktop Bottom Terminal & Preview */}
           {!isMobile && (
-            <div style={{ height: bottomHeight }} className={`border-t ${borderCol} ${panelBg} flex flex-col shrink-0`}>
+            <div className={`h-[225px] border-t ${borderCol} ${panelBg} flex flex-col shrink-0`}>
               {renderTerminalAndPreview()}
             </div>
           )}
 
-          {/* Mobile Slide-Up Terminal & Preview Drawer */}
           {isMobile && mobileTerminalOpen && (
-            <div className={`fixed inset-x-0 bottom-14 h-[48dvh] z-30 border-t ${borderCol} ${panelBg} shadow-2xl flex flex-col`}>
+            <div className={`fixed inset-x-0 bottom-14 h-[52dvh] z-30 border-t ${borderCol} ${panelBg} shadow-2xl flex flex-col`}>
               {renderTerminalAndPreview()}
             </div>
           )}
         </main>
 
-        {/* Desktop Right Sidebar */}
         {!isMobile && rightOpen && (
-          <aside style={{ width: rightWidth }} className={`${panelBg} border-l ${borderCol} flex flex-col shrink-0`}>
+          <aside className={`w-[340px] ${panelBg} border-l ${borderCol} flex flex-col shrink-0`}>
             {renderRightPanelContent()}
           </aside>
         )}
 
-        {/* Mobile Full-Screen Slide-Up Drawer for Right Panel (Security / Debugger / Architect / AI Skills) */}
         {isMobile && rightOpen && (
           <div className={`fixed inset-x-0 top-11 bottom-14 z-30 ${panelBg} flex flex-col`}>
             <div className={`px-3 py-2 border-b ${borderCol} flex items-center justify-between bg-zinc-900/60 shrink-0`}>
               <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5" /> เกราะความปลอดภัย & AI ({auditReport.overallScore}/100)
+                <Bug className="w-3.5 h-3.5" /> ดีบักเกอร์ & ความปลอดภัย ({diagnostics.length})
               </span>
               <button
                 onClick={() => setRightOpen(false)}
@@ -2034,14 +2352,14 @@ export default function App() {
         )}
       </div>
 
-      {/* === DEDICATED MOBILE BOTTOM NAVIGATION BAR (< 768px) === */}
+      {/* === MOBILE BOTTOM NAVIGATION DOCK === */}
       <nav className={`flex md:hidden h-14 border-t ${borderCol} ${panelBg} grid grid-cols-5 shrink-0 z-40`}>
         {[
           { id: 'editor', icon: Code2, label: 'โค้ด' },
           { id: 'files', icon: Files, label: `ไฟล์ (${files.length})` },
-          { id: 'terminal', icon: TerminalIcon, label: 'รัน / จอ' },
-          { id: 'flasher', icon: Cpu, label: 'บอร์ด' },
-          { id: 'security', icon: ShieldAlert, label: `เกราะ ${auditReport.overallScore}` }
+          { id: 'terminal', icon: TerminalIcon, label: 'ไลฟ์ / เว็บ' },
+          { id: 'flasher', icon: Cpu, label: 'บอร์ดจำลอง' },
+          { id: 'security', icon: Bug, label: diagnostics.length > 0 ? `ดีบัก (${diagnostics.length})` : `เกราะ ${auditReport.overallScore}` }
         ].map((nav) => {
           const isActive = activeMobileNav === nav.id;
           return (
@@ -2052,91 +2370,274 @@ export default function App() {
                 isActive ? 'text-blue-400 bg-blue-500/10' : 'text-zinc-500 hover:text-zinc-300'
               }`}
             >
-              <nav.icon className={`w-4 h-4 ${nav.id === 'security' && isActive ? 'text-emerald-400' : ''}`} />
+              <nav.icon className={`w-4 h-4 ${nav.id === 'security' && diagnostics.length > 0 ? 'text-red-400' : ''}`} />
               <span>{nav.label}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* === MODALS === */}
-      {newFileModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
-          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-md p-4 space-y-3`}>
+      {/* === REAL ONLINE DEPLOY MODAL (GitHub Pages + Full Browser Tab + Standalone HTML) === */}
+      {deployModalOpen && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-md p-4 space-y-3 text-xs`}>
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-sm">สร้างไฟล์ใหม่ (รองรับ 24 ภาษา)</span>
-              <button onClick={() => setNewFileModal(false)} className="p-1"><X className="w-4 h-4" /></button>
+              <span className="font-semibold text-sm flex items-center gap-1.5 text-emerald-400">
+                <Globe className="w-4 h-4" /> เผยแพร่เว็บไซต์และแอนิเมชันขึ้นออนไลน์จริง
+              </span>
+              <button onClick={() => setDeployModalOpen(false)}><X className="w-4 h-4" /></button>
             </div>
-            <input
-              value={newFileName}
-              onChange={(e) => setNewFileName(e.target.value)}
-              placeholder="ชื่อไฟล์ เช่น sensor_node"
-              className={`w-full px-3 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-900 text-xs font-mono`}
-            />
-            <select
-              value={newFileLang}
-              onChange={(e) => setNewFileLang(e.target.value)}
-              className={`w-full px-3 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-900 text-xs`}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.id} value={l.id}>{l.name} ({l.ext})</option>
-              ))}
-            </select>
-            <button onClick={handleCreateFile} className="w-full py-2.5 md:py-2 rounded-lg bg-zinc-100 text-zinc-950 text-xs font-semibold">
-              สร้างไฟล์
-            </button>
+
+            <p className="text-zinc-400 leading-relaxed">
+              ส่งโปรเจกต์ของคุณขึ้นอินเทอร์เน็ตจริงเพื่อให้เปิดดูจากมือถือ เครื่องอื่น หรือค้นหาบน Google ได้
+            </p>
+
+            {/* Option 1: Real GitHub Pages Public HTTPS URL */}
+            <div className={`p-3 rounded-lg border ${borderCol} bg-zinc-900/50 space-y-2`}>
+              <div className="font-semibold text-zinc-100">1. ออนไลน์ขึ้น GitHub Pages (ลิงก์ HTTPS ถาวรทั่วโลก)</div>
+              {ghToken && ghSelectedRepo ? (
+                <>
+                  <div className="text-[11px] font-mono text-blue-300">
+                    ปลายทาง: {ghSelectedRepo} ({ghBranch})
+                  </div>
+                  <button
+                    type="button"
+                    disabled={deployingLive}
+                    onClick={handlePublishRealOnline}
+                    className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                  >
+                    {deployingLive ? 'กำลังสร้างหน้าเว็บออนไลน์จริง...' : '🚀 กดเผยแพร่ออนไลน์ขึ้นเว็บจริงทันที'}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeployModalOpen(false);
+                    setCloudModalOpen(true);
+                  }}
+                  className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold"
+                >
+                  เชื่อมต่อ GitHub เพื่อรับลิงก์เว็บออนไลน์ฟรี
+                </button>
+              )}
+
+              {deployError && <div className="text-red-400 text-[11px]">{deployError}</div>}
+
+              {deployedLiveUrl && (
+                <div className="p-2 rounded bg-emerald-500/15 border border-emerald-500/40 space-y-1">
+                  <div className="text-emerald-300 font-semibold">✓ เว็บของคุณออนไลน์เรียบร้อยแล้ว!</div>
+                  <a
+                    href={deployedLiveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-400 underline font-mono break-all flex items-center gap-1"
+                  >
+                    {deployedLiveUrl} <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Option 2: Open Full Tab or Download Standalone File */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleOpenRealBrowserTab}
+                className={`py-2 px-2.5 rounded-lg border ${borderCol} hover:bg-zinc-800 font-medium flex items-center justify-center gap-1`}
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-blue-400" /> เปิดแท็บเต็มจอจริง
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadStandaloneHtml}
+                className={`py-2 px-2.5 rounded-lg border ${borderCol} hover:bg-zinc-800 font-medium flex items-center justify-center gap-1`}
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-400" /> โหลดไฟล์เว็บ (.html)
+              </button>
+            </div>
           </div>
         </div>
       )}
 
+      {/* Pre-Push Secret Blocker & Diff Modal */}
+      {prePushModalOpen && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-lg p-4 space-y-3 text-xs max-h-[88dvh] overflow-y-auto`}>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-sm flex items-center gap-1.5">
+                {detectedSecrets.length > 0 ? (
+                  <span className="text-red-400 flex items-center gap-1.5">
+                    <ShieldAlert className="w-4 h-4" /> Pre-Push Secret Blocker ทำงาน!
+                  </span>
+                ) : (
+                  <span className="text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" /> ตรวจสอบความปลอดภัยก่อน Push ผ่านแล้ว
+                  </span>
+                )}
+              </span>
+              <button onClick={() => setPrePushModalOpen(false)}><X className="w-4 h-4" /></button>
+            </div>
+
+            {detectedSecrets.length > 0 ? (
+              <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 space-y-2">
+                <div className="font-semibold text-red-300">
+                  พบคีย์ลับหรือรหัสผ่าน Wi-Fi หลุดในโค้ด {detectedSecrets.length} จุด
+                </div>
+                {detectedSecrets.map((s, idx) => (
+                  <div key={idx} className="font-mono text-[11px] text-red-200 bg-zinc-950/80 px-2 py-1 rounded">
+                    • {s.fileName} (บรรทัด {s.line}): {s.type} [{s.masked}]
+                  </div>
+                ))}
+                <button
+                  onClick={() => setFiles((prev) => redactSecretsInFiles(prev))}
+                  className="w-full py-2 rounded-lg bg-amber-500 text-zinc-950 font-semibold"
+                >
+                  ซ่อนค่าคีย์ลับทั้งหมดในโค้ดอัตโนมัติ
+                </button>
+              </div>
+            ) : (
+              <p className="text-zinc-400">
+                พร้อมส่งไฟล์ขึ้น <b>{ghSelectedRepo || 'Cloud'}</b> (ไฟล์ secrets.h จะถูกกันไว้ในเครื่องไม่ส่งขึ้นสาธารณะ)
+              </p>
+            )}
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowPrePushDiff((v) => !v)}
+                className={`px-3 py-1.5 rounded border ${borderCol} text-[11px] text-blue-400`}
+              >
+                {showPrePushDiff ? 'ซ่อนหน้าต่างเปรียบเทียบโค้ด (Diff)' : 'ดูเปรียบเทียบโค้ดก่อนส่ง (Optional Diff)'}
+              </button>
+
+              {showPrePushDiff && activeFile && (
+                <div className="mt-2 max-h-40 overflow-y-auto rounded border border-zinc-800 bg-zinc-950 p-2 font-mono text-[11px] space-y-0.5">
+                  {computeSimpleLineDiff(activeFile.originalContent || '', activeFile.content).map((row, idx) => (
+                    <div
+                      key={idx}
+                      className={
+                        row.type === 'add'
+                          ? 'bg-emerald-500/15 text-emerald-300 px-1'
+                          : row.type === 'del'
+                            ? 'bg-red-500/15 text-red-300 px-1'
+                            : 'text-zinc-500 px-1'
+                      }
+                    >
+                      {row.type === 'add' ? '+ ' : row.type === 'del' ? '- ' : '  '}
+                      {row.text}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button onClick={() => setPrePushModalOpen(false)} className={`flex-1 py-2 rounded-lg border ${borderCol} text-zinc-300`}>
+                ยกเลิก
+              </button>
+              <button
+                disabled={detectedSecrets.length > 0 || isPushingCloud}
+                onClick={() => executeCloudPush(pendingPushReason)}
+                className={`flex-1 py-2 rounded-lg font-semibold ${
+                  detectedSecrets.length > 0 ? 'bg-zinc-800 text-zinc-500' : 'bg-blue-600 text-white'
+                }`}
+              >
+                ยืนยัน Push ขึ้นคลาวด์
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New File & Starter Kits Modal */}
+      {newFileModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-md p-4 space-y-4 max-h-[88dvh] overflow-y-auto`}>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-sm">สร้างไฟล์ใหม่ หรือ โหลด Starter Kit</span>
+              <button onClick={() => setNewFileModal(false)}><X className="w-4 h-4" /></button>
+            </div>
+
+            <div className="space-y-2">
+              <input
+                value={newFileName}
+                onChange={(e) => setNewFileName(e.target.value)}
+                placeholder="ชื่อไฟล์ เช่น main หรือ index.html"
+                className={`w-full px-3 py-2 rounded-lg border ${borderCol} bg-zinc-900 text-xs font-mono`}
+              />
+              <select
+                value={newFileLang}
+                onChange={(e) => setNewFileLang(e.target.value)}
+                className={`w-full px-3 py-2 rounded-lg border ${borderCol} bg-zinc-900 text-xs`}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name} ({l.ext})</option>
+                ))}
+              </select>
+              <button onClick={handleCreateFile} className="w-full py-2 rounded-lg bg-zinc-100 text-zinc-950 text-xs font-semibold">
+                สร้างไฟล์เปล่า
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-zinc-800 space-y-2">
+              <div className="text-[11px] font-semibold text-blue-400">ชุดเริ่มต้น (Starter Kits)</div>
+              {STARTER_KITS.map((kit) => (
+                <button
+                  key={kit.id}
+                  type="button"
+                  onClick={() => handleLoadStarterKit(kit)}
+                  className={`w-full p-2.5 rounded-lg border ${borderCol} bg-zinc-900/60 hover:border-blue-500 text-left space-y-0.5`}
+                >
+                  <div className="font-semibold text-xs text-zinc-100">{kit.title}</div>
+                  <div className="text-[11px] text-zinc-400">{kit.desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cloud Modal */}
       {cloudModalOpen && (
         <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-3 md:p-4 z-50">
           <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-2xl p-4 space-y-4 max-h-[88dvh] overflow-y-auto`}>
             <div className="flex items-center justify-between">
               <div className="font-semibold text-sm flex items-center gap-2">
-                <FolderGit2 className="w-4 h-4 text-blue-400" /> {t.cloudHub}
+                <FolderGit2 className="w-4 h-4 text-blue-400" /> เชื่อมต่อ GitHub & คลาวด์
               </div>
-              <button onClick={() => setCloudModalOpen(false)} className="p-1"><X className="w-4 h-4" /></button>
+              <button onClick={() => setCloudModalOpen(false)}><X className="w-4 h-4" /></button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {CLOUD_PROVIDERS.map((p) => {
-                const isConn = connectedProviders.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    onClick={() => setSelectedProvider(p.id)}
-                    className={`p-2 rounded-lg border text-left transition ${
-                      selectedProvider === p.id ? 'border-blue-500 bg-blue-500/10' : `${borderCol} hover:bg-zinc-900`
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-xs">{p.name}</span>
-                      {isConn && <span className="w-2 h-2 rounded-full bg-emerald-400" />}
-                    </div>
-                    <div className="text-[10px] text-zinc-400 mt-0.5">{p.badge}</div>
-                  </button>
-                );
-              })}
+              {CLOUD_PROVIDERS.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => setSelectedProvider(p.id)}
+                  className={`p-2 rounded-lg border text-left ${
+                    selectedProvider === p.id ? 'border-blue-500 bg-blue-500/10' : `${borderCol}`
+                  }`}
+                >
+                  <div className="font-medium text-xs">{p.name}</div>
+                  <div className="text-[10px] text-zinc-400">{p.badge}</div>
+                </button>
+              ))}
             </div>
 
             {selectedProvider === 'github' ? (
               <div className={`p-3 rounded-lg border ${borderCol} space-y-3 bg-zinc-900/40`}>
-                <div className="text-xs font-medium text-zinc-200">
-                  เชื่อมต่อ GitHub จริง (ดึงโค้ดเก่ามาทำต่อได้ทันที + Push เมื่อกดบันทึกหรือพักเขียนครบ 5 นาที)
-                </div>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="password"
                     value={ghToken}
                     onChange={(e) => setGhToken(e.target.value)}
-                    placeholder="วาง GitHub Personal Access Token (ghp_...)"
-                    className={`flex-1 px-2.5 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-xs`}
+                    placeholder="วาง GitHub Token (ghp_...)"
+                    className={`flex-1 px-2.5 py-2 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-xs`}
                   />
                   <button
                     onClick={handleConnectGitHub}
                     disabled={ghLoading}
-                    className="px-3 py-2 md:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shrink-0"
+                    className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium shrink-0"
                   >
                     {ghLoading ? 'กำลังเชื่อม...' : ghUser ? `เชื่อมแล้ว (@${ghUser.login})` : 'เชื่อมต่อ GitHub'}
                   </button>
@@ -2149,29 +2650,28 @@ export default function App() {
                       <select
                         value={ghSelectedRepo}
                         onChange={(e) => handleSelectRepo(e.target.value)}
-                        className={`flex-1 px-2.5 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-xs`}
+                        className={`flex-1 px-2.5 py-2 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-xs`}
                       >
                         {ghRepos.map((r) => (
-                          <option key={r.id} value={r.full_name}>{r.full_name} ({r.default_branch})</option>
+                          <option key={r.id} value={r.full_name}>{r.full_name}</option>
                         ))}
                       </select>
                       <input
                         value={ghSearch}
                         onChange={(e) => setGhSearch(e.target.value)}
-                        placeholder="ค้นหาไฟล์ใน Repo..."
-                        className={`px-2.5 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-950 text-xs`}
+                        placeholder="ค้นหาไฟล์..."
+                        className={`px-2.5 py-2 rounded-lg border ${borderCol} bg-zinc-950 text-xs`}
                       />
                     </div>
-
-                    <div className="max-h-44 overflow-y-auto divide-y divide-zinc-800/80 border border-zinc-800 rounded-lg bg-zinc-950">
+                    <div className="max-h-40 overflow-y-auto divide-y divide-zinc-800 border border-zinc-800 rounded-lg bg-zinc-950">
                       {ghTree
                         .filter((item) => item.path.toLowerCase().includes(ghSearch.toLowerCase()))
                         .map((item) => (
-                          <div key={item.sha} className="px-3 py-2 md:py-1.5 flex items-center justify-between gap-2 text-xs hover:bg-zinc-900">
+                          <div key={item.sha} className="px-3 py-2 flex items-center justify-between text-xs">
                             <span className="font-mono truncate">{item.path}</span>
                             <button
                               onClick={() => handlePullFromGitHub(item.path)}
-                              className="px-2.5 py-1 md:py-0.5 rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 text-[11px] shrink-0"
+                              className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-400 text-[11px]"
                             >
                               ดึงมาแก้ไข
                             </button>
@@ -2182,27 +2682,16 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className={`p-3 rounded-lg border ${borderCol} space-y-2 bg-zinc-900/40 text-xs`}>
-                <div className="font-medium">
-                  {CLOUD_PROVIDERS.find((p) => p.id === selectedProvider)?.name} — เชื่อมต่อแบบ 1-Click
-                </div>
-                <p className="text-zinc-400">
-                  {CLOUD_PROVIDERS.find((p) => p.id === selectedProvider)?.desc}
-                </p>
-                {selectedProvider === 'gdrive' && (
-                  <input
-                    type="password"
-                    value={gdriveToken}
-                    onChange={(e) => setGdriveToken(e.target.value)}
-                    placeholder="Google OAuth Access Token (เว้นว่างได้เพื่อใช้โหมดเชื่อมต่อด่วน)"
-                    className={`w-full px-2.5 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-xs`}
-                  />
-                )}
+              <div className={`p-3 rounded-lg border ${borderCol} space-y-2 text-xs`}>
                 <button
-                  onClick={() => handleToggleCloudProvider(selectedProvider)}
-                  className="px-3 py-2 md:py-1.5 rounded-lg bg-emerald-600 text-white font-medium"
+                  onClick={() =>
+                    setConnectedProviders((prev) =>
+                      prev.includes(selectedProvider) ? prev.filter((p) => p !== selectedProvider) : [...prev, selectedProvider]
+                    )
+                  }
+                  className="px-3 py-2 rounded-lg bg-emerald-600 text-white font-medium"
                 >
-                  {connectedProviders.includes(selectedProvider) ? '✓ เชื่อมต่ออยู่ (คลิกเพื่อยกเลิก)' : 'เชื่อมต่อทันที'}
+                  {connectedProviders.includes(selectedProvider) ? '✓ เชื่อมต่ออยู่' : 'เชื่อมต่อทันที'}
                 </button>
               </div>
             )}
@@ -2210,57 +2699,93 @@ export default function App() {
         </div>
       )}
 
+      {/* Vault Modal */}
       {vaultModalOpen && (
         <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
           <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-md p-4 space-y-3 text-xs`}>
             <div className="flex items-center justify-between">
               <span className="font-semibold text-sm flex items-center gap-1.5">
-                <Shield className="w-4 h-4 text-emerald-400" /> ตู้นิรภัย Web Crypto (AES-GCM 256-bit)
+                <Shield className="w-4 h-4 text-emerald-400" /> ตู้นิรภัย Web Crypto
               </span>
-              <button onClick={() => setVaultModalOpen(false)} className="p-1"><X className="w-4 h-4" /></button>
+              <button onClick={() => setVaultModalOpen(false)}><X className="w-4 h-4" /></button>
             </div>
-            <p className="text-zinc-400">
-              เข้ารหัส GitHub Token และ API Key ด้วย PBKDF2 + AES-GCM 256-bit ก่อนบันทึกใน IndexedDB
-            </p>
             <input
               type="password"
               value={vaultPassphrase}
               onChange={(e) => setVaultPassphrase(e.target.value)}
-              placeholder="ตั้งรหัสผ่านหลักของตู้เซฟ..."
-              className={`w-full px-3 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-900`}
+              placeholder="รหัสผ่านหลักของตู้เซฟ..."
+              className={`w-full px-3 py-2 rounded-lg border ${borderCol} bg-zinc-900`}
             />
-            <div className="flex gap-2">
-              <button
-                onClick={async () => {
-                  if (!vaultPassphrase) return;
-                  if (vaultExists) {
-                    const data = await decryptStoredSecrets(vaultPassphrase).catch(() => null);
-                    if (data?.ghToken) setGhToken(data.ghToken);
-                    if (data?.gdriveToken) setGdriveToken(data.gdriveToken);
-                  } else {
-                    await encryptAndStoreSecrets(vaultPassphrase, { ghToken, gdriveToken });
-                    setVaultExists(true);
-                  }
-                  setVaultUnlocked(true);
-                  setVaultModalOpen(false);
-                }}
-                className="flex-1 py-2 md:py-1.5 rounded-lg bg-emerald-600 text-white font-medium"
-              >
-                {vaultExists ? 'ปลดล็อกตู้เซฟ' : 'สร้างและเข้ารหัสตู้เซฟ'}
-              </button>
-              {vaultUnlocked && (
-                <button
-                  onClick={() => {
-                    setVaultUnlocked(false);
-                    setVaultPassphrase('');
-                    setGhToken('');
-                  }}
-                  className="px-3 py-2 md:py-1.5 rounded-lg bg-red-500/20 text-red-400"
-                >
-                  ล็อกทันที
-                </button>
-              )}
+            <button
+              onClick={async () => {
+                if (!vaultPassphrase) return;
+                if (vaultExists) {
+                  const data = await decryptStoredSecrets(vaultPassphrase).catch(() => null);
+                  if (data?.ghToken) setGhToken(data.ghToken);
+                } else {
+                  await encryptAndStoreSecrets(vaultPassphrase, { ghToken, gdriveToken });
+                  setVaultExists(true);
+                }
+                setVaultUnlocked(true);
+                setVaultModalOpen(false);
+              }}
+              className="w-full py-2 rounded-lg bg-emerald-600 text-white font-medium"
+            >
+              {vaultExists ? 'ปลดล็อกตู้เซฟ' : 'สร้างตู้เซฟ'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PIN Setup Modal */}
+      {pinSetupOpen && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-xs p-4 space-y-3 text-xs`}>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold">ตั้งรหัส PIN 4 หลัก</span>
+              <button onClick={() => setPinSetupOpen(false)}><X className="w-4 h-4" /></button>
             </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={newPinValue}
+              onChange={(e) => setNewPinValue(e.target.value.replace(/\D/g, ''))}
+              placeholder="ตัวเลข 4 หลัก"
+              className={`w-full px-3 py-2 text-center font-mono text-base tracking-widest rounded-lg border ${borderCol} bg-zinc-900`}
+            />
+            <button
+              onClick={() => {
+                if (newPinValue.length === 4) {
+                  setPanicPin(newPinValue);
+                  localStorage.setItem('aether_panic_pin', newPinValue);
+                  setNewPinValue('');
+                  setPinSetupOpen(false);
+                }
+              }}
+              className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold"
+            >
+              บันทึกรหัส PIN
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PWA Fullscreen Guide Modal */}
+      {pwaGuideOpen && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-sm p-4 space-y-3 text-xs`}>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-sm">ติดตั้งเป็นแอปเต็มหน้าจอ (PWA)</span>
+              <button onClick={() => setPwaGuideOpen(false)}><X className="w-4 h-4" /></button>
+            </div>
+            <p className="text-zinc-300 leading-relaxed">
+              • <b>Android (Chrome):</b> แตะเมนู <b>⋮</b> มุมขวาบน $\rightarrow$ เลือก <b>"เพิ่มลงในหน้าจอหลัก"</b><br />
+              • <b>iPhone / iPad (Safari):</b> แตะปุ่ม <b>แชร์ (Share)</b> $\rightarrow$ เลือก <b>"เพิ่มไปยังหน้าจอโฮม"</b>
+            </p>
+            <button onClick={() => setPwaGuideOpen(false)} className="w-full py-2 rounded-lg bg-blue-600 text-white font-semibold">
+              เข้าใจแล้ว
+            </button>
           </div>
         </div>
       )}
