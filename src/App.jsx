@@ -4,7 +4,7 @@ import {
   PanelLeft, PanelRight, Search, Plus, Upload, Download, Trash2, Check, X,
   Terminal as TerminalIcon, Eye, Bug, Compass, ShieldAlert, Sparkles, Lock,
   Unlock, Cloud, RefreshCw, AlertTriangle, ChevronDown, ChevronRight, FolderGit2,
-  HardDrive, Clock, CheckCircle2, Activity, Settings, ArrowRight
+  HardDrive, Clock, CheckCircle2, Activity, Settings, ArrowRight, Code2, MoreHorizontal
 } from 'lucide-react';
 import { LANGUAGES, HARDWARE_BOARDS } from './data/languagesAndBoards.js';
 import {
@@ -276,14 +276,46 @@ export default function App() {
   const [dark, setDark] = useState(true);
   const t = I18N[lang];
 
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  // Mobile-first responsive detection (< 768px)
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  const [leftOpen, setLeftOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [mobileTerminalOpen, setMobileTerminalOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+
   const [leftTab, setLeftTab] = useState('files');
   const [rightTab, setRightTab] = useState('security');
   const [bottomTab, setBottomTab] = useState('terminal');
   const [leftWidth, setLeftWidth] = useState(275);
   const [rightWidth, setRightWidth] = useState(340);
   const [bottomHeight, setBottomHeight] = useState(210);
+
+  useEffect(() => {
+    const onResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile((prev) => {
+        if (prev !== mobile) {
+          if (mobile) {
+            setLeftOpen(false);
+            setRightOpen(false);
+            setMobileTerminalOpen(false);
+          } else {
+            setLeftOpen(true);
+            setRightOpen(true);
+          }
+        }
+        return mobile;
+      });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const [files, setFiles] = useState([]);
   const [activeFileId, setActiveFileId] = useState(null);
@@ -500,9 +532,9 @@ export default function App() {
 
     const rawTop = marker.offsetTop - textarea.scrollTop;
     const rawLeft = marker.offsetLeft - textarea.scrollLeft;
-    const lineHeight = 24; // leading-6 (1.5rem = 24px)
-    const popupWidth = Math.min(315, Math.max(220, container.clientWidth - 20));
-    const popupMaxHeight = 245;
+    const lineHeight = 24;
+    const popupWidth = Math.min(315, Math.max(210, container.clientWidth - 16));
+    const popupMaxHeight = 230;
 
     const clampedLeft = Math.max(8, Math.min(rawLeft, container.clientWidth - popupWidth - 8));
     const spaceBelow = container.clientHeight - (rawTop + lineHeight);
@@ -523,7 +555,6 @@ export default function App() {
     }
 
     const before = text.slice(0, cursorPos);
-    // Match either member access (e.g. Serial.pr, std::co, obj->) or normal identifier/directive (1+ char)
     const memberMatch = before.match(/([a-zA-Z_][a-zA-Z0-9_]*(?:\.|::|->)[a-zA-Z0-9_]*)$/);
     const wordMatch = before.match(/([#<$a-zA-Z_][a-zA-Z0-9_:-]*)$/);
     const activeMatch = memberMatch || wordMatch;
@@ -546,7 +577,6 @@ export default function App() {
       detail: `${langObj.name} keyword`
     }));
 
-    // Collect identifiers across ALL open files in the workspace for cross-file IntelliSense
     const workspaceIdSet = new Set();
     files.forEach((f) => {
       const ids = f.content.match(/[a-zA-Z_][a-zA-Z0-9_]{2,}/g) || [];
@@ -559,7 +589,6 @@ export default function App() {
       detail: 'workspace symbol'
     }));
 
-    // Deduplicate by insert text while keeping rich metadata first
     const seen = new Set();
     const pool = [];
     for (const item of [...richItems, ...kwItems, ...varItems]) {
@@ -654,7 +683,6 @@ export default function App() {
 
     const closeChar = isAnglePair ? '>' : AUTO_PAIRS[char];
 
-    // Skip over existing closing delimiter instead of duplicating
     if (
       start === end &&
       CLOSING_CHARS.has(normalizedOpen) &&
@@ -666,7 +694,6 @@ export default function App() {
       return;
     }
 
-    // Auto-insert matching closing delimiter and center cursor
     if (closeChar) {
       e.preventDefault();
       const selectedText = content.slice(start, end);
@@ -769,6 +796,11 @@ export default function App() {
     setIdleSecondsLeft(IDLE_PUSH_SECONDS);
     setNewFileName('');
     setNewFileModal(false);
+    if (isMobile) {
+      setLeftOpen(false);
+      setRightOpen(false);
+      setMobileTerminalOpen(false);
+    }
   };
 
   const handleConnectGitHub = async () => {
@@ -845,6 +877,10 @@ export default function App() {
         setActiveFileId(newF.id);
       }
       setCloudModalOpen(false);
+      if (isMobile) {
+        setLeftOpen(false);
+        setRightOpen(false);
+      }
       setTermTabs((prev) =>
         prev.map((tab) =>
           tab.id === activeTermId
@@ -871,7 +907,10 @@ export default function App() {
   };
 
   const handleRunCode = () => {
-    if (!activeFile) return;
+    if (!activeFile) {
+      setNewFileModal(true);
+      return;
+    }
     setTermTabs((prev) =>
       prev.map((tab) =>
         tab.id === activeTermId
@@ -887,6 +926,11 @@ export default function App() {
           : tab
       )
     );
+    if (isMobile) {
+      setLeftOpen(false);
+      setRightOpen(false);
+      setMobileTerminalOpen(true);
+    }
   };
 
   const handleFlashBoard = async () => {
@@ -907,6 +951,11 @@ export default function App() {
           : tab
       )
     );
+    if (isMobile) {
+      setLeftOpen(false);
+      setRightOpen(false);
+      setMobileTerminalOpen(true);
+    }
     if ('serial' in navigator) {
       try {
         await navigator.serial.requestPort();
@@ -943,19 +992,595 @@ export default function App() {
     return `${m}:${String(s).padStart(2, '0')}`;
   };
 
+  const switchMobileWorkspace = (target) => {
+    setMobileMoreOpen(false);
+    if (target === 'editor') {
+      setLeftOpen(false);
+      setRightOpen(false);
+      setMobileTerminalOpen(false);
+    } else if (target === 'files') {
+      setLeftTab('files');
+      setLeftOpen(true);
+      setRightOpen(false);
+      setMobileTerminalOpen(false);
+    } else if (target === 'terminal') {
+      setLeftOpen(false);
+      setRightOpen(false);
+      setMobileTerminalOpen((v) => !v);
+    } else if (target === 'flasher') {
+      setLeftTab('flasher');
+      setLeftOpen(true);
+      setRightOpen(false);
+      setMobileTerminalOpen(false);
+    } else if (target === 'security') {
+      setRightTab('security');
+      setRightOpen(true);
+      setLeftOpen(false);
+      setMobileTerminalOpen(false);
+    }
+  };
+
+  const activeMobileNav = useMemo(() => {
+    if (leftOpen && leftTab === 'flasher') return 'flasher';
+    if (leftOpen) return 'files';
+    if (rightOpen) return 'security';
+    if (mobileTerminalOpen) return 'terminal';
+    return 'editor';
+  }, [leftOpen, leftTab, rightOpen, mobileTerminalOpen]);
+
   const bgMain = dark ? 'bg-[#09090b] text-zinc-100' : 'bg-[#fafafa] text-zinc-900';
   const borderCol = dark ? 'border-zinc-800/90' : 'border-zinc-200';
   const panelBg = dark ? 'bg-[#0c0c0f]' : 'bg-white';
 
+  const renderLeftPanelContent = () => (
+    <>
+      <div className={`grid grid-cols-4 border-b ${borderCol} text-[11px] shrink-0`}>
+        {[
+          { id: 'files', icon: Files, label: t.files },
+          { id: 'pipeline', icon: GitBranch, label: 'Pipeline' },
+          { id: 'flasher', icon: Cpu, label: 'USB' },
+          { id: 'ext', icon: Puzzle, label: 'Add-ons' }
+        ].map((item) => (
+          <button
+            key={item.id}
+            onClick={() => setLeftTab(item.id)}
+            className={`py-2.5 md:py-2 flex flex-col items-center gap-1 border-b-2 transition ${
+              leftTab === item.id ? 'border-blue-500 text-blue-400' : 'border-transparent text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            <item.icon className="w-3.5 h-3.5" />
+            <span className="truncate max-w-full px-1">{item.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+        {leftTab === 'files' && (
+          <>
+            <div className="flex gap-1.5">
+              <button
+                onClick={() => setNewFileModal(true)}
+                className="flex-1 py-2 md:py-1.5 px-2.5 rounded bg-zinc-100 text-zinc-950 font-medium flex items-center justify-center gap-1 hover:bg-white"
+              >
+                <Plus className="w-3.5 h-3.5" /> {t.newFile}
+              </button>
+              <button
+                onClick={() => setCloudModalOpen(true)}
+                title="ดึงไฟล์จาก GitHub / คลาวด์"
+                className={`px-3 py-2 md:py-1.5 rounded border ${borderCol} hover:border-blue-500 text-blue-400 flex items-center gap-1`}
+              >
+                <FolderGit2 className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className={`p-2.5 rounded border ${borderCol} space-y-2 bg-zinc-900/40`}>
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-zinc-300 flex items-center gap-1.5">
+                  <Cloud className="w-3.5 h-3.5 text-blue-400" /> GitHub & Cloud Sync
+                </span>
+                <button onClick={() => setCloudModalOpen(true)} className="text-[11px] text-blue-400 hover:underline">
+                  ตั้งค่า / ดึงโค้ด
+                </button>
+              </div>
+              <p className="text-[11px] text-zinc-400 leading-relaxed">
+                • สำรองออฟไลน์ในเครื่องทุก <b>7 วินาที</b> กันเน็ตหลุด<br />
+                • บันทึกลง GitHub/Cloud เมื่อ<b>กดบันทึก</b> หรือ<b>พักเขียนครบ 5 นาที</b>
+              </p>
+              <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[11px]">
+                <span className="text-zinc-400">Auto-Push 5 นาที:</span>
+                <button
+                  onClick={() => setIdleAutoPushEnabled((v) => !v)}
+                  className={`px-2 py-0.5 rounded font-mono ${
+                    idleAutoPushEnabled ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
+                  }`}
+                >
+                  {idleAutoPushEnabled ? `ON (${formatCountdown(idleSecondsLeft)})` : 'OFF'}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
+                WORKSPACE ({files.length})
+              </div>
+              {files.length === 0 ? (
+                <div className={`p-4 rounded border border-dashed ${borderCol} text-center text-zinc-500 space-y-2`}>
+                  <p>สร้างไฟล์ใหม่ (24 ภาษา) หรือดึงโปรเจกต์จาก GitHub เพื่อเริ่มเขียนโค้ด</p>
+                  <button
+                    onClick={() => setCloudModalOpen(true)}
+                    className="px-3 py-1.5 rounded bg-blue-600/20 text-blue-400 border border-blue-500/30 text-[11px]"
+                  >
+                    + ดึงโค้ดจาก GitHub / Google Drive
+                  </button>
+                </div>
+              ) : (
+                files.map((f) => (
+                  <div
+                    key={f.id}
+                    onClick={() => {
+                      setActiveFileId(f.id);
+                      setSuggestions([]);
+                      if (isMobile) setLeftOpen(false);
+                    }}
+                    className={`px-3 py-2 md:py-1.5 rounded flex items-center justify-between cursor-pointer ${
+                      f.id === activeFileId ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'hover:bg-zinc-800/50'
+                    }`}
+                  >
+                    <div className="truncate">
+                      <div className="font-mono truncate">{f.name}</div>
+                      {f.remotePath && <div className="text-[10px] text-zinc-500 truncate">{f.remotePath}</div>}
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setFiles((prev) => prev.filter((item) => item.id !== f.id));
+                      }}
+                      className="text-zinc-500 hover:text-red-400 p-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {leftTab === 'flasher' && (
+          <div className="space-y-3">
+            <div>
+              <label className="text-[11px] text-zinc-400 block mb-1">บอร์ดเป้าหมาย (14 รุ่น)</label>
+              <select
+                value={boardId}
+                onChange={(e) => {
+                  setBoardId(e.target.value);
+                  const b = HARDWARE_BOARDS.find((x) => x.id === e.target.value);
+                  if (b) setBaudRate(String(b.defaultBaud));
+                }}
+                className={`w-full px-2.5 py-2 md:py-1.5 rounded border ${borderCol} bg-zinc-900 text-xs`}
+              >
+                {HARDWARE_BOARDS.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+              <div className="mt-1 text-[11px] text-zinc-500 font-mono">
+                {activeBoard.mcu} • {activeBoard.protocol}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[11px] text-zinc-400">โปรไฟล์คอมไพล์</span>
+                <button onClick={() => setShowFlags((v) => !v)} className="text-[10px] text-blue-400">
+                  {showFlags ? 'ซ่อน Flags' : 'ดู Flags'}
+                </button>
+              </div>
+              <div className={`grid grid-cols-3 p-0.5 rounded border ${borderCol} bg-zinc-900`}>
+                {[
+                  { id: 'dev', label: 'Dev' },
+                  { id: 'release', label: 'Release' },
+                  { id: 'lowpower', label: 'Low-Power' }
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => setBuildProfile(p.id)}
+                    className={`py-1.5 md:py-1 rounded text-[11px] font-medium transition ${
+                      buildProfile === p.id ? 'bg-blue-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              {showFlags && (
+                <div className="mt-1.5 p-2 rounded bg-zinc-900 font-mono text-[10px] text-emerald-400">
+                  {buildProfile === 'dev' && '-Og -g3 -DCORE_DEBUG_LEVEL=4'}
+                  {buildProfile === 'release' && '-O3 -DNDEBUG -flto -fstack-protector-strong'}
+                  {buildProfile === 'lowpower' && '-Os -DCPU_FREQ_MHZ=80 -DENABLE_ULP_SLEEP'}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <div>
+                <label className="text-[10px] text-zinc-400 block mb-1">Baud Rate</label>
+                <select
+                  value={baudRate}
+                  onChange={(e) => setBaudRate(e.target.value)}
+                  className={`w-full px-2 py-1.5 md:py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-xs`}
+                >
+                  {['9600', '57600', '115200', '460800', '921600', '2000000'].map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] text-zinc-400 block mb-1">กำหนดเอง (bps)</label>
+                <input
+                  value={customBaud}
+                  onChange={(e) => setCustomBaud(e.target.value)}
+                  placeholder="เช่น 74880"
+                  className={`w-full px-2 py-1.5 md:py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-xs`}
+                />
+              </div>
+            </div>
+
+            <button
+              onClick={handleFlashBoard}
+              className="w-full py-2.5 md:py-2 rounded bg-zinc-100 text-zinc-950 font-medium flex items-center justify-center gap-1.5 hover:bg-white"
+            >
+              <Zap className="w-3.5 h-3.5" /> เชื่อมต่อ USB-OTG และแฟลช
+            </button>
+          </div>
+        )}
+
+        {leftTab === 'ext' && (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap gap-1">
+              {['All', 'Cloud', 'Security', 'Hardware', 'AI & Skills', 'Languages'].map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setExtFilter(cat)}
+                  className={`px-2 py-1 md:py-0.5 rounded text-[10px] border ${
+                    extFilter === cat ? 'bg-blue-600 border-blue-500 text-white' : `${borderCol} text-zinc-400`
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              {extensions
+                .filter((e) => extFilter === 'All' || e.cat === extFilter)
+                .map((ext) => (
+                  <div key={ext.id} className={`p-2.5 md:p-2 rounded border ${borderCol} flex items-start justify-between gap-2`}>
+                    <div>
+                      <div className="font-medium text-zinc-200">{ext.name}</div>
+                      <div className="text-[10px] text-zinc-400 mt-0.5">{ext.desc}</div>
+                    </div>
+                    <button
+                      onClick={() =>
+                        setExtensions((prev) =>
+                          prev.map((item) => (item.id === ext.id ? { ...item, on: !item.on } : item))
+                        )
+                      }
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono shrink-0 ${
+                        ext.on ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-500'
+                      }`}
+                    >
+                      {ext.on ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {leftTab === 'pipeline' && (
+          <div className="space-y-2">
+            <div className="text-zinc-400 text-[11px]">
+              เชื่อมต่อไฟล์ข้ามภาษาได้ไม่จำกัดทอด (เช่น ESP32 C++ → Python → Go → HTML)
+            </div>
+            {files.length < 2 ? (
+              <div className={`p-3 rounded border border-dashed ${borderCol} text-zinc-500`}>
+                สร้างหรือดึงไฟล์อย่างน้อย 2 ไฟล์เพื่อเชื่อมท่อส่งข้อมูลข้ามภาษา
+              </div>
+            ) : (
+              files.map((f, idx) => (
+                <div key={f.id} className={`p-2.5 md:p-2 rounded border ${borderCol} flex items-center justify-between`}>
+                  <span className="font-mono">{idx + 1}. {f.name}</span>
+                  {idx < files.length - 1 && <ArrowRight className="w-3.5 h-3.5 text-blue-400" />}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  const renderRightPanelContent = () => (
+    <>
+      <div className={`grid grid-cols-4 border-b ${borderCol} text-[11px] shrink-0`}>
+        {[
+          { id: 'debug', icon: Bug, label: t.debugger },
+          { id: 'arch', icon: Compass, label: t.architect },
+          { id: 'security', icon: ShieldAlert, label: t.security },
+          { id: 'skills', icon: Sparkles, label: t.aiSkills }
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setRightTab(tab.id)}
+            className={`py-2.5 md:py-2 flex flex-col items-center gap-1 border-b-2 ${
+              rightTab === tab.id ? 'border-blue-500 text-blue-400' : 'border-transparent text-zinc-500'
+            }`}
+          >
+            <tab.icon className="w-3.5 h-3.5" />
+            <span className="truncate max-w-full px-1">{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+        {rightTab === 'security' && (
+          <>
+            <div className={`p-3 rounded border ${borderCol} space-y-2.5`}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] text-zinc-400">คะแนนความปลอดภัยเรียลไทม์</div>
+                  <div className="text-2xl font-mono font-bold text-emerald-400">
+                    {auditReport.overallScore} <span className="text-xs text-zinc-500">/ 100</span>
+                  </div>
+                </div>
+                <div className={`flex p-0.5 rounded border ${borderCol} bg-zinc-900 text-[10px] shrink-0`}>
+                  <button
+                    onClick={() => setSecViewMode('combined')}
+                    className={`px-2 py-1 rounded ${secViewMode === 'combined' ? 'bg-blue-600 text-white' : 'text-zinc-400'}`}
+                  >
+                    {t.combinedView}
+                  </button>
+                  <button
+                    onClick={() => setSecViewMode('split')}
+                    className={`px-2 py-1 rounded ${secViewMode === 'split' ? 'bg-blue-600 text-white' : 'text-zinc-400'}`}
+                  >
+                    {t.splitView}
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-purple-400 flex items-center gap-1">
+                    <Activity className="w-3 h-3 shrink-0" /> {t.stealthPentest}
+                  </span>
+                  <button
+                    onClick={() => setPentestRunning((v) => !v)}
+                    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 shrink-0"
+                  >
+                    {pentestRunning ? 'ACTIVE 0.3Hz' : 'PAUSED'}
+                  </button>
+                </div>
+                <div className="max-h-20 overflow-y-auto space-y-1 font-mono text-[10px] text-zinc-400 bg-zinc-950/60 p-1.5 rounded">
+                  {pentestLogs.map((log, i) => (
+                    <div key={i}>
+                      <span className="text-zinc-500">[{log.time}]</span> {log.probe} → <span className="text-emerald-400">{log.result}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {secViewMode === 'combined' ? (
+              <div className="space-y-2">
+                {auditReport.modules.map((m) => (
+                  <div key={m.id} className={`p-2.5 rounded border ${borderCol} flex items-center justify-between gap-2`}>
+                    <span className="font-medium text-zinc-200">{m.name}</span>
+                    <span className="font-mono text-emerald-400 font-semibold shrink-0">{m.score}/100</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {auditReport.modules.map((m) => (
+                  <div key={m.id} className={`p-2.5 rounded border ${borderCol} space-y-1.5`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-zinc-100">{m.name}</span>
+                      <span className="font-mono text-xs text-emerald-400 shrink-0">{m.score}/100</span>
+                    </div>
+                    <div className="text-[11px] text-amber-300/90">
+                      <b>ไม่ปลอดภัยยังไง:</b> {m.whyInsecure}
+                    </div>
+                    <div className="text-[11px] text-red-400/90">
+                      <b>ช่องโหว่ที่อาจเจอ:</b> {m.cwe}
+                    </div>
+                    <div className="p-1.5 rounded bg-zinc-950 font-mono text-[10px] space-y-1 overflow-x-auto">
+                      <div className="text-red-400">- เสี่ยง: {m.vulnExample}</div>
+                      <div className="text-emerald-400">+ ปลอดภัย: {m.safeExample}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {rightTab === 'debug' && (
+          <div className={`p-3 rounded border ${borderCol} text-center space-y-1`}>
+            <CheckCircle2 className="w-6 h-6 text-emerald-400 mx-auto" />
+            <div className="font-medium">ตรวจโค้ดตลอดเวลา (Continuous Linter)</div>
+            <p className="text-[11px] text-zinc-400">
+              ระบบวิเคราะห์โครงสร้างโค้ดทุกไฟล์เรียลไทม์โดยไม่รอการบันทึกขึ้น GitHub
+            </p>
+          </div>
+        )}
+
+        {rightTab === 'arch' && (
+          <div className={`p-3 rounded border ${borderCol} space-y-2`}>
+            <div className="font-semibold text-zinc-200">สถาปัตยกรรมสำรองข้อมูล 2 ชั้น (Dual-Tier Sync)</div>
+            <p className="text-[11px] text-zinc-400 leading-relaxed">
+              1. <b>ชั้นที่ 1 (Local Offline 7s):</b> บันทึกลง IndexedDB ในเครื่องทุก 7 วินาทีหลังพิมพ์<br />
+              2. <b>ชั้นที่ 2 (GitHub / Cloud 5m):</b> Push ขึ้น GitHub เมื่อกดบันทึกหรือพักเขียนครบ 5 นาที
+            </p>
+          </div>
+        )}
+
+        {rightTab === 'skills' && (
+          <div className="space-y-2.5">
+            <div className={`p-2.5 rounded border ${borderCol} space-y-1.5`}>
+              <div className="font-medium">เพิ่มสกิล / สไตล์การเขียนโค้ดให้ AI</div>
+              <input
+                value={newSkillTitle}
+                onChange={(e) => setNewSkillTitle(e.target.value)}
+                placeholder="ชื่อกฎ เช่น Clean ESP32 State Machine"
+                className={`w-full px-2 py-1.5 md:py-1 rounded border ${borderCol} bg-zinc-900`}
+              />
+              <input
+                value={newSkillRule}
+                onChange={(e) => setNewSkillRule(e.target.value)}
+                placeholder="รายละเอียดคำสั่งให้ AI ปฏิบัติตาม..."
+                className={`w-full px-2 py-1.5 md:py-1 rounded border ${borderCol} bg-zinc-900`}
+              />
+              <button
+                onClick={() => {
+                  if (!newSkillTitle.trim()) return;
+                  setAiSkills((prev) => [
+                    ...prev,
+                    { id: `sk_${Date.now()}`, title: newSkillTitle, rule: newSkillRule, active: true }
+                  ]);
+                  setNewSkillTitle('');
+                  setNewSkillRule('');
+                }}
+                className="w-full py-1.5 md:py-1 rounded bg-blue-600 text-white font-medium"
+              >
+                บันทึก AI Skill
+              </button>
+            </div>
+            {aiSkills.map((sk) => (
+              <div key={sk.id} className={`p-2.5 md:p-2 rounded border ${borderCol} space-y-1`}>
+                <div className="font-medium text-blue-400">{sk.title}</div>
+                <div className="text-[11px] text-zinc-400">{sk.rule}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  const renderTerminalAndPreview = () => (
+    <>
+      <div className={`h-9 md:h-8 px-2 border-b ${borderCol} flex items-center justify-between text-xs shrink-0`}>
+        <div className="flex items-center gap-1 overflow-x-auto">
+          {termTabs.map((tb) => (
+            <button
+              key={tb.id}
+              onClick={() => {
+                setBottomTab('terminal');
+                setActiveTermId(tb.id);
+              }}
+              className={`px-2 py-1 md:py-0.5 rounded flex items-center gap-1 whitespace-nowrap ${
+                bottomTab === 'terminal' && activeTermId === tb.id ? 'bg-zinc-800 text-white' : 'text-zinc-400'
+              }`}
+            >
+              <TerminalIcon className="w-3 h-3" /> {tb.name}
+            </button>
+          ))}
+          <button
+            onClick={() => {
+              const nextId = `t_${Date.now()}`;
+              setTermTabs((prev) => [
+                ...prev,
+                { id: nextId, name: `Terminal ${prev.length + 1}`, lines: ['New isolated PTY session ready'], input: '' }
+              ]);
+              setActiveTermId(nextId);
+              setBottomTab('terminal');
+            }}
+            title="เพิ่มแท็บเทอร์มินัลแยก"
+            className="p-1 text-zinc-400 hover:text-white"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setBottomTab('preview')}
+            className={`ml-1 px-2 py-1 md:py-0.5 rounded flex items-center gap-1 whitespace-nowrap ${
+              bottomTab === 'preview' ? 'bg-zinc-800 text-blue-400' : 'text-zinc-400'
+            }`}
+          >
+            <Eye className="w-3 h-3" /> {t.preview}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() =>
+              setTermTabs((prev) => prev.map((tb) => (tb.id === activeTermId ? { ...tb, lines: [] } : tb)))
+            }
+            className="text-[11px] text-zinc-500 hover:text-zinc-300"
+          >
+            Clear
+          </button>
+          {isMobile && (
+            <button
+              onClick={() => setMobileTerminalOpen(false)}
+              className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 text-[11px] flex items-center gap-0.5"
+            >
+              <ChevronDown className="w-3.5 h-3.5" /> ซ่อน
+            </button>
+          )}
+        </div>
+      </div>
+
+      {bottomTab === 'terminal' ? (
+        <div className="flex-1 p-2.5 font-mono text-xs overflow-y-auto flex flex-col justify-between">
+          <div className="space-y-1">
+            {(termTabs.find((tb) => tb.id === activeTermId)?.lines || []).map((line, i) => (
+              <div key={i} className="text-zinc-300 break-words">{line}</div>
+            ))}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cur = termTabs.find((tb) => tb.id === activeTermId);
+              if (cur) handleTermSubmit(cur.id, cur.input);
+            }}
+            className="flex items-center gap-1.5 pt-2 text-emerald-400"
+          >
+            <span>❯</span>
+            <input
+              value={termTabs.find((tb) => tb.id === activeTermId)?.input || ''}
+              onChange={(e) =>
+                setTermTabs((prev) =>
+                  prev.map((tb) => (tb.id === activeTermId ? { ...tb, input: e.target.value } : tb))
+                )
+              }
+              placeholder="พิมพ์คำสั่ง (help, run, push, status, clear)..."
+              className="flex-1 bg-transparent text-zinc-100 focus:outline-none"
+            />
+          </form>
+        </div>
+      ) : (
+        <iframe
+          title="Opaque Sandbox Preview"
+          sandbox="allow-scripts"
+          srcDoc={
+            activeFile?.langId === 'html'
+              ? activeFile.content
+              : `<html><body style="background:#09090b;color:#a1a1aa;font-family:monospace;padding:16px;">Opaque Origin Sandbox Active (No allow-same-origin)</body></html>`
+          }
+          className="w-full h-full border-0 bg-[#09090b]"
+        />
+      )}
+    </>
+  );
+
   return (
-    <div className={`h-screen w-screen flex flex-col overflow-hidden font-sans ${bgMain}`}>
+    <div className={`h-[100dvh] w-screen flex flex-col overflow-hidden font-sans ${bgMain}`}>
       {recoveryBanner && (
-        <div className="px-4 py-1.5 bg-amber-500/15 border-b border-amber-500/30 flex items-center justify-between text-xs">
-          <span className="text-amber-300">
-            พบข้อมูลสำรองออฟไลน์อัตโนมัติ (7-Second Buffer) จำนวน {recoveryBanner.files.length} ไฟล์ จากเวลา{' '}
-            {new Date(recoveryBanner.savedAt).toLocaleTimeString()}
+        <div className="px-3 py-1.5 bg-amber-500/15 border-b border-amber-500/30 flex items-center justify-between gap-2 text-xs shrink-0">
+          <span className="text-amber-300 truncate">
+            พบข้อมูลสำรอง 7 วิ ({recoveryBanner.files.length} ไฟล์)
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => {
                 setFiles(recoveryBanner.files);
@@ -964,16 +1589,123 @@ export default function App() {
               }}
               className="px-2.5 py-0.5 rounded bg-amber-500 text-zinc-950 font-medium"
             >
-              กู้คืนทันที
+              กู้คืน
             </button>
-            <button onClick={() => setRecoveryBanner(null)} className="text-zinc-400 hover:text-white">
+            <button onClick={() => setRecoveryBanner(null)} className="text-zinc-400 hover:text-white p-0.5">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       )}
 
-      <header className={`h-11 px-3 border-b ${borderCol} flex items-center justify-between gap-2 shrink-0`}>
+      {/* === COMPACT MOBILE HEADER (< 768px) === */}
+      <header className={`flex md:hidden h-11 px-2.5 border-b ${borderCol} items-center justify-between gap-1.5 shrink-0 relative z-30`}>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="font-semibold tracking-tight text-sm flex items-center gap-1 shrink-0">
+            <span className="text-blue-500 font-mono">&lt;/&gt;</span>
+            <span>AetherIDE</span>
+          </span>
+          <button
+            onClick={() => setCloudModalOpen(true)}
+            className={`px-2 py-1 rounded-full text-[11px] border ${borderCol} bg-zinc-900/70 flex items-center gap-1 min-w-0 max-w-[115px]`}
+          >
+            <FolderGit2 className="w-3 h-3 text-blue-400 shrink-0" />
+            <span className="truncate whitespace-nowrap">
+              {connectedProviders.length > 0 ? (ghSelectedRepo.split('/').pop() || 'Cloud') : 'GitHub'}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={handleRunCode}
+            className="px-2.5 py-1 rounded bg-zinc-100 text-zinc-950 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+          >
+            <Play className="w-3 h-3 fill-current" /> รัน
+          </button>
+
+          <button
+            onClick={() => pushWorkspaceToCloud('manual')}
+            disabled={isPushingCloud}
+            className={`px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1 whitespace-nowrap ${
+              isDirty
+                ? 'bg-blue-600 text-white'
+                : `border ${borderCol} text-zinc-300`
+            }`}
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span>{isPushingCloud ? '...' : 'Push'}</span>
+          </button>
+
+          <button
+            onClick={() => setMobileMoreOpen((v) => !v)}
+            className={`p-1.5 rounded border ${borderCol} ${mobileMoreOpen ? 'bg-zinc-800 text-white' : 'text-zinc-300'}`}
+            aria-label="More actions"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Mobile Overflow Quick Drawer */}
+        {mobileMoreOpen && (
+          <div
+            className={`absolute right-2.5 top-12 w-60 rounded-xl border ${borderCol} ${panelBg} shadow-2xl p-2.5 space-y-2 z-50 text-xs`}
+          >
+            <div className="px-2 py-1.5 rounded-lg bg-zinc-900/80 flex items-center justify-between font-mono text-[11px]">
+              <span className="text-emerald-400 flex items-center gap-1">
+                <HardDrive className="w-3 h-3" /> {lastLocalBackupAt ? '7s OK' : '7s Ready'}
+              </span>
+              <span className={isDirty ? 'text-amber-400' : 'text-zinc-400'}>
+                {isDirty ? `Push ${formatCountdown(idleSecondsLeft)}` : 'Synced'}
+              </span>
+            </div>
+
+            <button
+              onClick={() => {
+                setMobileMoreOpen(false);
+                handleFlashBoard();
+              }}
+              className="w-full px-2.5 py-2 rounded-lg hover:bg-zinc-800/80 flex items-center justify-between text-amber-400"
+            >
+              <span className="flex items-center gap-2"><Zap className="w-4 h-4" /> {t.flash}</span>
+              <span className="text-[10px] font-mono text-zinc-500">USB-OTG</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setMobileMoreOpen(false);
+                setVaultModalOpen(true);
+              }}
+              className="w-full px-2.5 py-2 rounded-lg hover:bg-zinc-800/80 flex items-center justify-between"
+            >
+              <span className="flex items-center gap-2">
+                {vaultUnlocked ? <Unlock className="w-4 h-4 text-emerald-400" /> : <Lock className="w-4 h-4 text-zinc-400" />}
+                {t.vault}
+              </span>
+              <span className="text-[10px] text-zinc-500">{vaultUnlocked ? 'ปลดล็อก' : 'ล็อก'}</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-zinc-800">
+              <button
+                onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}
+                className={`py-1.5 rounded-lg border ${borderCol} font-mono text-center`}
+              >
+                ภาษา: {lang.toUpperCase()}
+              </button>
+              <button
+                onClick={() => setDark((d) => !d)}
+                className={`py-1.5 rounded-lg border ${borderCol} flex items-center justify-center gap-1`}
+              >
+                {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                <span>{dark ? 'สว่าง' : 'มืด'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* === DESKTOP HEADER (>= 768px) === */}
+      <header className={`hidden md:flex h-11 px-3 border-b ${borderCol} items-center justify-between gap-2 shrink-0`}>
         <div className="flex items-center gap-2">
           <button onClick={() => setLeftOpen((v) => !v)} className="p-1.5 rounded hover:bg-zinc-800/60">
             <PanelLeft className="w-4 h-4" />
@@ -995,7 +1727,7 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div className={`hidden md:flex items-center gap-2 px-2.5 py-1 rounded border ${borderCol} text-[11px] font-mono`}>
+          <div className={`flex items-center gap-2 px-2.5 py-1 rounded border ${borderCol} text-[11px] font-mono`}>
             <span className="text-emerald-400 flex items-center gap-1" title="สำรองลงเครื่องทุก 7 วินาที">
               <HardDrive className="w-3 h-3" />
               {lastLocalBackupAt ? '7s OK' : '7s Ready'}
@@ -1048,7 +1780,7 @@ export default function App() {
             }`}
           >
             {vaultUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{t.vault}</span>
+            <span>{t.vault}</span>
           </button>
 
           <button onClick={() => setDark((d) => !d)} className="p-1.5 rounded hover:bg-zinc-800/60">
@@ -1067,273 +1799,34 @@ export default function App() {
         </div>
       </header>
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {leftOpen && (
+      {/* === MAIN WORKSPACE AREA === */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* Desktop Left Sidebar */}
+        {!isMobile && leftOpen && (
           <aside style={{ width: leftWidth }} className={`${panelBg} border-r ${borderCol} flex flex-col shrink-0`}>
-            <div className={`grid grid-cols-4 border-b ${borderCol} text-[11px]`}>
-              {[
-                { id: 'files', icon: Files, label: t.files },
-                { id: 'pipeline', icon: GitBranch, label: 'Pipeline' },
-                { id: 'flasher', icon: Cpu, label: 'USB' },
-                { id: 'ext', icon: Puzzle, label: 'Add-ons' }
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => setLeftTab(item.id)}
-                  className={`py-2 flex flex-col items-center gap-1 border-b-2 transition ${
-                    leftTab === item.id ? 'border-blue-500 text-blue-400' : 'border-transparent text-zinc-500 hover:text-zinc-300'
-                  }`}
-                >
-                  <item.icon className="w-3.5 h-3.5" />
-                  <span className="truncate max-w-full px-1">{item.label}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
-              {leftTab === 'files' && (
-                <>
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => setNewFileModal(true)}
-                      className="flex-1 py-1.5 px-2.5 rounded bg-zinc-100 text-zinc-950 font-medium flex items-center justify-center gap-1 hover:bg-white"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> {t.newFile}
-                    </button>
-                    <button
-                      onClick={() => setCloudModalOpen(true)}
-                      title="ดึงไฟล์จาก GitHub / คลาวด์"
-                      className={`px-2.5 py-1.5 rounded border ${borderCol} hover:border-blue-500 text-blue-400 flex items-center gap-1`}
-                    >
-                      <FolderGit2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className={`p-2.5 rounded border ${borderCol} space-y-2 bg-zinc-900/40`}>
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-zinc-300 flex items-center gap-1.5">
-                        <Cloud className="w-3.5 h-3.5 text-blue-400" /> GitHub & Cloud Sync
-                      </span>
-                      <button onClick={() => setCloudModalOpen(true)} className="text-[11px] text-blue-400 hover:underline">
-                        ตั้งค่า / ดึงโค้ด
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">
-                      • สำรองออฟไลน์ในเครื่องทุก <b>7 วินาที</b> กันเน็ตหลุด<br />
-                      • บันทึกลง GitHub/Cloud เมื่อ<b>กดบันทึก</b> หรือ<b>พักเขียนครบ 5 นาที</b>
-                    </p>
-                    <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[11px]">
-                      <span className="text-zinc-400">Auto-Push 5 นาที:</span>
-                      <button
-                        onClick={() => setIdleAutoPushEnabled((v) => !v)}
-                        className={`px-2 py-0.5 rounded font-mono ${
-                          idleAutoPushEnabled ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
-                        }`}
-                      >
-                        {idleAutoPushEnabled ? `ON (${formatCountdown(idleSecondsLeft)})` : 'OFF'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
-                      WORKSPACE ({files.length})
-                    </div>
-                    {files.length === 0 ? (
-                      <div className={`p-4 rounded border border-dashed ${borderCol} text-center text-zinc-500 space-y-2`}>
-                        <p>สร้างไฟล์ใหม่ (24 ภาษา) หรือดึงโปรเจกต์จาก GitHub เพื่อเริ่มเขียนโค้ด</p>
-                        <button
-                          onClick={() => setCloudModalOpen(true)}
-                          className="px-2.5 py-1 rounded bg-blue-600/20 text-blue-400 border border-blue-500/30 text-[11px]"
-                        >
-                          + ดึงโค้ดจาก GitHub / Google Drive
-                        </button>
-                      </div>
-                    ) : (
-                      files.map((f) => (
-                        <div
-                          key={f.id}
-                          onClick={() => {
-                            setActiveFileId(f.id);
-                            setSuggestions([]);
-                          }}
-                          className={`px-2.5 py-1.5 rounded flex items-center justify-between cursor-pointer ${
-                            f.id === activeFileId ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'hover:bg-zinc-800/50'
-                          }`}
-                        >
-                          <div className="truncate">
-                            <div className="font-mono truncate">{f.name}</div>
-                            {f.remotePath && <div className="text-[10px] text-zinc-500 truncate">{f.remotePath}</div>}
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setFiles((prev) => prev.filter((item) => item.id !== f.id));
-                            }}
-                            className="text-zinc-500 hover:text-red-400 p-0.5"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </>
-              )}
-
-              {leftTab === 'flasher' && (
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-[11px] text-zinc-400 block mb-1">บอร์ดเป้าหมาย (14 รุ่น)</label>
-                    <select
-                      value={boardId}
-                      onChange={(e) => {
-                        setBoardId(e.target.value);
-                        const b = HARDWARE_BOARDS.find((x) => x.id === e.target.value);
-                        if (b) setBaudRate(String(b.defaultBaud));
-                      }}
-                      className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-900 text-xs`}
-                    >
-                      {HARDWARE_BOARDS.map((b) => (
-                        <option key={b.id} value={b.id}>{b.name}</option>
-                      ))}
-                    </select>
-                    <div className="mt-1 text-[11px] text-zinc-500 font-mono">
-                      {activeBoard.mcu} • {activeBoard.protocol}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] text-zinc-400">โปรไฟล์คอมไพล์</span>
-                      <button onClick={() => setShowFlags((v) => !v)} className="text-[10px] text-blue-400">
-                        {showFlags ? 'ซ่อน Flags' : 'ดู Flags'}
-                      </button>
-                    </div>
-                    <div className={`grid grid-cols-3 p-0.5 rounded border ${borderCol} bg-zinc-900`}>
-                      {[
-                        { id: 'dev', label: 'Dev' },
-                        { id: 'release', label: 'Release' },
-                        { id: 'lowpower', label: 'Low-Power' }
-                      ].map((p) => (
-                        <button
-                          key={p.id}
-                          onClick={() => setBuildProfile(p.id)}
-                          className={`py-1 rounded text-[11px] font-medium transition ${
-                            buildProfile === p.id ? 'bg-blue-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                    {showFlags && (
-                      <div className="mt-1.5 p-2 rounded bg-zinc-900 font-mono text-[10px] text-emerald-400">
-                        {buildProfile === 'dev' && '-Og -g3 -DCORE_DEBUG_LEVEL=4'}
-                        {buildProfile === 'release' && '-O3 -DNDEBUG -flto -fstack-protector-strong'}
-                        {buildProfile === 'lowpower' && '-Os -DCPU_FREQ_MHZ=80 -DENABLE_ULP_SLEEP'}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div>
-                      <label className="text-[10px] text-zinc-400 block mb-1">Baud Rate</label>
-                      <select
-                        value={baudRate}
-                        onChange={(e) => setBaudRate(e.target.value)}
-                        className={`w-full px-2 py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-xs`}
-                      >
-                        {['9600', '57600', '115200', '460800', '921600', '2000000'].map((r) => (
-                          <option key={r} value={r}>{r}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-zinc-400 block mb-1">กำหนดเอง (bps)</label>
-                      <input
-                        value={customBaud}
-                        onChange={(e) => setCustomBaud(e.target.value)}
-                        placeholder="เช่น 74880"
-                        className={`w-full px-2 py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-xs`}
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={handleFlashBoard}
-                    className="w-full py-2 rounded bg-zinc-100 text-zinc-950 font-medium flex items-center justify-center gap-1.5 hover:bg-white"
-                  >
-                    <Zap className="w-3.5 h-3.5" /> เชื่อมต่อ USB-OTG และแฟลช
-                  </button>
-                </div>
-              )}
-
-              {leftTab === 'ext' && (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap gap-1">
-                    {['All', 'Cloud', 'Security', 'Hardware', 'AI & Skills', 'Languages'].map((cat) => (
-                      <button
-                        key={cat}
-                        onClick={() => setExtFilter(cat)}
-                        className={`px-2 py-0.5 rounded text-[10px] border ${
-                          extFilter === cat ? 'bg-blue-600 border-blue-500 text-white' : `${borderCol} text-zinc-400`
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="space-y-1.5">
-                    {extensions
-                      .filter((e) => extFilter === 'All' || e.cat === extFilter)
-                      .map((ext) => (
-                        <div key={ext.id} className={`p-2 rounded border ${borderCol} flex items-start justify-between gap-2`}>
-                          <div>
-                            <div className="font-medium text-zinc-200">{ext.name}</div>
-                            <div className="text-[10px] text-zinc-400 mt-0.5">{ext.desc}</div>
-                          </div>
-                          <button
-                            onClick={() =>
-                              setExtensions((prev) =>
-                                prev.map((item) => (item.id === ext.id ? { ...item, on: !item.on } : item))
-                              )
-                            }
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono shrink-0 ${
-                              ext.on ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-500'
-                            }`}
-                          >
-                            {ext.on ? 'ON' : 'OFF'}
-                          </button>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-
-              {leftTab === 'pipeline' && (
-                <div className="space-y-2">
-                  <div className="text-zinc-400 text-[11px]">
-                    เชื่อมต่อไฟล์ข้ามภาษาได้ไม่จำกัดทอด (เช่น ESP32 C++ → Python → Go → HTML)
-                  </div>
-                  {files.length < 2 ? (
-                    <div className={`p-3 rounded border border-dashed ${borderCol} text-zinc-500`}>
-                      สร้างหรือดึงไฟล์อย่างน้อย 2 ไฟล์เพื่อเชื่อมท่อส่งข้อมูลข้ามภาษา
-                    </div>
-                  ) : (
-                    files.map((f, idx) => (
-                      <div key={f.id} className={`p-2 rounded border ${borderCol} flex items-center justify-between`}>
-                        <span className="font-mono">{idx + 1}. {f.name}</span>
-                        {idx < files.length - 1 && <ArrowRight className="w-3.5 h-3.5 text-blue-400" />}
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
+            {renderLeftPanelContent()}
           </aside>
         )}
 
+        {/* Mobile Full-Screen Slide-Up Drawer for Left Panel (Files / Pipeline / USB / Add-ons) */}
+        {isMobile && leftOpen && (
+          <div className={`fixed inset-x-0 top-11 bottom-14 z-30 ${panelBg} flex flex-col`}>
+            <div className={`px-3 py-2 border-b ${borderCol} flex items-center justify-between bg-zinc-900/60 shrink-0`}>
+              <span className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+                <Files className="w-3.5 h-3.5 text-blue-400" /> จัดการโปรเจกต์ & ฮาร์ดแวร์
+              </span>
+              <button
+                onClick={() => setLeftOpen(false)}
+                className="px-2.5 py-1 rounded-md bg-zinc-800 text-zinc-200 text-xs flex items-center gap-1"
+              >
+                <Code2 className="w-3.5 h-3.5 text-blue-400" /> กลับไปเขียนโค้ด
+              </button>
+            </div>
+            {renderLeftPanelContent()}
+          </div>
+        )}
+
+        {/* Center Editor + Touch Bar + Terminal */}
         <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
           <div className={`h-9 px-2 border-b ${borderCol} flex items-center gap-1 overflow-x-auto shrink-0`}>
             {files.map((f) => (
@@ -1343,7 +1836,7 @@ export default function App() {
                   setActiveFileId(f.id);
                   setSuggestions([]);
                 }}
-                className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 ${
+                className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 shrink-0 ${
                   f.id === activeFileId ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -1351,7 +1844,7 @@ export default function App() {
                 {isDirty && f.id === activeFileId && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
               </button>
             ))}
-            <button onClick={() => setNewFileModal(true)} className="p-1 text-zinc-400 hover:text-white">
+            <button onClick={() => setNewFileModal(true)} className="p-1.5 text-zinc-400 hover:text-white shrink-0">
               <Plus className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1359,11 +1852,10 @@ export default function App() {
           <div ref={editorContainerRef} className="flex-1 relative min-h-0 flex overflow-hidden">
             {activeFile ? (
               <>
-                {/* Offscreen mirror matching textarea typography to track exact caret (x, y) */}
                 <div
                   ref={mirrorRef}
                   aria-hidden="true"
-                  className="pointer-events-none invisible absolute inset-0 overflow-hidden whitespace-pre-wrap break-words p-4 font-mono text-sm leading-6 tracking-normal"
+                  className="pointer-events-none invisible absolute inset-0 overflow-hidden whitespace-pre-wrap break-words p-3 md:p-4 font-mono text-[13px] md:text-sm leading-6 tracking-normal"
                 />
 
                 <textarea
@@ -1385,7 +1877,7 @@ export default function App() {
                   autoCapitalize="off"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="w-full h-full p-4 bg-transparent font-mono text-sm leading-6 tracking-normal resize-none focus:outline-none"
+                  className="w-full h-full p-3 md:p-4 bg-transparent font-mono text-[13px] md:text-sm leading-6 tracking-normal resize-none focus:outline-none"
                   placeholder="เริ่มเขียนโค้ด... พิมพ์ 1 ตัวอักษรขึ้นไปเพื่อเปิดหน้าต่าง IntelliSense ลอยใต้เคอร์เซอร์"
                 />
 
@@ -1399,26 +1891,25 @@ export default function App() {
                       transform: popupPos.flipUp ? 'translateY(-100%)' : 'none'
                     }}
                     onMouseDown={(e) => e.preventDefault()}
-                    className={`absolute z-40 rounded-md border shadow-2xl overflow-hidden backdrop-blur-md ${
+                    className={`absolute z-40 rounded-lg border shadow-2xl overflow-hidden backdrop-blur-md ${
                       dark
                         ? 'bg-[#18181b]/95 border-zinc-700/90 text-zinc-100'
                         : 'bg-white/95 border-zinc-300 text-zinc-900'
                     }`}
                   >
                     <div className={`px-2.5 py-1 border-b ${borderCol} flex items-center justify-between text-[10px] text-zinc-400`}>
-                      <span>IntelliSense ({suggestions.length}) • Tab / แตะเลือก</span>
+                      <span>IntelliSense ({suggestions.length}) • แตะเลือก</span>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setSuggestions([])}
                         className="hover:text-white p-0.5"
-                        title="ปิดหน้าต่างแนะนำ"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
-                    <div className="max-h-52 overflow-y-auto divide-y divide-zinc-800/40">
+                    <div className="max-h-48 md:max-h-52 overflow-y-auto divide-y divide-zinc-800/40">
                       {suggestions.map((item, idx) => {
                         const isSelected = idx === selectedIdx;
                         const meta = KIND_META[item.kind] || KIND_META.var;
@@ -1428,7 +1919,7 @@ export default function App() {
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => applySuggestion(item)}
-                            className={`w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 transition ${
+                            className={`w-full px-2.5 py-2 md:py-1.5 text-left flex items-center justify-between gap-2 transition ${
                               isSelected
                                 ? 'bg-blue-600 text-white'
                                 : dark
@@ -1447,7 +1938,7 @@ export default function App() {
                               <span className="font-mono text-xs truncate">{item.label}</span>
                             </div>
                             <span
-                              className={`text-[10px] truncate max-w-[105px] shrink-0 ${
+                              className={`text-[10px] truncate max-w-[95px] shrink-0 ${
                                 isSelected ? 'text-blue-100' : 'text-zinc-500'
                               }`}
                             >
@@ -1461,21 +1952,24 @@ export default function App() {
                 )}
               </>
             ) : (
-              <div className="m-auto text-center space-y-3 p-6 max-w-md">
-                <div className="text-sm font-medium text-zinc-300">พร้อมเขียนโค้ด 24 ภาษา & เชื่อมต่อ GitHub จริง</div>
-                <p className="text-xs text-zinc-500">
-                  กด <b>สร้างไฟล์ใหม่</b> หรือเปิด <b>ศูนย์เชื่อมต่อ GitHub & คลาวด์</b> เพื่อดึงโค้ดที่เคยเขียนไว้ใน GitHub มาทำต่อได้ทันที
+              <div className="m-auto text-center space-y-3 p-5 max-w-sm">
+                <div className="w-11 h-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center mx-auto font-mono font-bold">
+                  &lt;/&gt;
+                </div>
+                <div className="text-sm font-semibold text-zinc-200">พร้อมเขียนโค้ด 24 ภาษา & เชื่อมต่อ GitHub</div>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  กด <b>สร้างไฟล์ใหม่</b> หรือเปิด <b>GitHub / Drive</b> เพื่อดึงโค้ดเดิมมาทำต่อบนมือถือได้ทันที
                 </p>
-                <div className="flex justify-center gap-2">
+                <div className="flex flex-col sm:flex-row justify-center gap-2 pt-1">
                   <button
                     onClick={() => setNewFileModal(true)}
-                    className="px-3 py-1.5 rounded bg-zinc-100 text-zinc-950 text-xs font-medium"
+                    className="px-4 py-2 rounded-lg bg-zinc-100 text-zinc-950 text-xs font-semibold"
                   >
                     + สร้างไฟล์ใหม่
                   </button>
                   <button
                     onClick={() => setCloudModalOpen(true)}
-                    className="px-3 py-1.5 rounded bg-blue-600 text-white text-xs font-medium"
+                    className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold"
                   >
                     เชื่อมต่อ GitHub / Google Drive
                   </button>
@@ -1484,306 +1978,111 @@ export default function App() {
             )}
           </div>
 
-          <div className={`h-8 px-2 border-t ${borderCol} flex items-center gap-1 overflow-x-auto shrink-0 bg-zinc-900/30`}>
+          {/* Mobile & Touch Symbol Accessory Bar */}
+          <div className={`h-10 md:h-8 px-2 border-t ${borderCol} flex items-center gap-1.5 md:gap-1 overflow-x-auto shrink-0 bg-zinc-900/40`}>
             {['{}', '()', '[]', '""', "''", '<>', ';', '=', ':', '=>', 'Tab'].map((sym) => (
               <button
                 key={sym}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertPairOrSymbolAtCursor(sym)}
-                className={`px-2 py-0.5 rounded border ${borderCol} font-mono text-xs hover:bg-zinc-800 shrink-0`}
+                className={`h-7 md:h-6 px-2.5 md:px-2 rounded-md border ${borderCol} bg-zinc-900/80 active:scale-95 font-mono text-xs hover:bg-zinc-800 shrink-0 transition`}
               >
                 {sym}
               </button>
             ))}
           </div>
 
-          <div style={{ height: bottomHeight }} className={`border-t ${borderCol} ${panelBg} flex flex-col shrink-0`}>
-            <div className={`h-8 px-2 border-b ${borderCol} flex items-center justify-between text-xs`}>
-              <div className="flex items-center gap-1 overflow-x-auto">
-                {termTabs.map((tb) => (
-                  <button
-                    key={tb.id}
-                    onClick={() => {
-                      setBottomTab('terminal');
-                      setActiveTermId(tb.id);
-                    }}
-                    className={`px-2 py-0.5 rounded flex items-center gap-1 ${
-                      bottomTab === 'terminal' && activeTermId === tb.id ? 'bg-zinc-800 text-white' : 'text-zinc-400'
-                    }`}
-                  >
-                    <TerminalIcon className="w-3 h-3" /> {tb.name}
-                  </button>
-                ))}
-                <button
-                  onClick={() => {
-                    const nextId = `t_${Date.now()}`;
-                    setTermTabs((prev) => [
-                      ...prev,
-                      { id: nextId, name: `Terminal ${prev.length + 1}`, lines: ['New isolated PTY session ready'], input: '' }
-                    ]);
-                    setActiveTermId(nextId);
-                    setBottomTab('terminal');
-                  }}
-                  title="เพิ่มแท็บเทอร์มินัลแยก"
-                  className="p-1 text-zinc-400 hover:text-white"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => setBottomTab('preview')}
-                  className={`ml-2 px-2 py-0.5 rounded flex items-center gap-1 ${
-                    bottomTab === 'preview' ? 'bg-zinc-800 text-blue-400' : 'text-zinc-400'
-                  }`}
-                >
-                  <Eye className="w-3 h-3" /> {t.preview}
-                </button>
-              </div>
-              <button
-                onClick={() =>
-                  setTermTabs((prev) => prev.map((tb) => (tb.id === activeTermId ? { ...tb, lines: [] } : tb)))
-                }
-                className="text-[11px] text-zinc-500 hover:text-zinc-300"
-              >
-                Clear
-              </button>
+          {/* Desktop Bottom Terminal & Preview */}
+          {!isMobile && (
+            <div style={{ height: bottomHeight }} className={`border-t ${borderCol} ${panelBg} flex flex-col shrink-0`}>
+              {renderTerminalAndPreview()}
             </div>
+          )}
 
-            {bottomTab === 'terminal' ? (
-              <div className="flex-1 p-2.5 font-mono text-xs overflow-y-auto flex flex-col justify-between">
-                <div className="space-y-1">
-                  {(termTabs.find((tb) => tb.id === activeTermId)?.lines || []).map((line, i) => (
-                    <div key={i} className="text-zinc-300">{line}</div>
-                  ))}
-                </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const cur = termTabs.find((tb) => tb.id === activeTermId);
-                    if (cur) handleTermSubmit(cur.id, cur.input);
-                  }}
-                  className="flex items-center gap-1.5 pt-1 text-emerald-400"
-                >
-                  <span>❯</span>
-                  <input
-                    value={termTabs.find((tb) => tb.id === activeTermId)?.input || ''}
-                    onChange={(e) =>
-                      setTermTabs((prev) =>
-                        prev.map((tb) => (tb.id === activeTermId ? { ...tb, input: e.target.value } : tb))
-                      )
-                    }
-                    placeholder="พิมพ์คำสั่ง (help, run, push, status, clear)..."
-                    className="flex-1 bg-transparent text-zinc-100 focus:outline-none"
-                  />
-                </form>
-              </div>
-            ) : (
-              <iframe
-                title="Opaque Sandbox Preview"
-                sandbox="allow-scripts"
-                srcDoc={
-                  activeFile?.langId === 'html'
-                    ? activeFile.content
-                    : `<html><body style="background:#09090b;color:#a1a1aa;font-family:monospace;padding:16px;">Opaque Origin Sandbox Active (No allow-same-origin)</body></html>`
-                }
-                className="w-full h-full border-0 bg-[#09090b]"
-              />
-            )}
-          </div>
+          {/* Mobile Slide-Up Terminal & Preview Drawer */}
+          {isMobile && mobileTerminalOpen && (
+            <div className={`fixed inset-x-0 bottom-14 h-[48dvh] z-30 border-t ${borderCol} ${panelBg} shadow-2xl flex flex-col`}>
+              {renderTerminalAndPreview()}
+            </div>
+          )}
         </main>
 
-        {rightOpen && (
+        {/* Desktop Right Sidebar */}
+        {!isMobile && rightOpen && (
           <aside style={{ width: rightWidth }} className={`${panelBg} border-l ${borderCol} flex flex-col shrink-0`}>
-            <div className={`grid grid-cols-4 border-b ${borderCol} text-[11px]`}>
-              {[
-                { id: 'debug', icon: Bug, label: t.debugger },
-                { id: 'arch', icon: Compass, label: t.architect },
-                { id: 'security', icon: ShieldAlert, label: t.security },
-                { id: 'skills', icon: Sparkles, label: t.aiSkills }
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setRightTab(tab.id)}
-                  className={`py-2 flex flex-col items-center gap-1 border-b-2 ${
-                    rightTab === tab.id ? 'border-blue-500 text-blue-400' : 'border-transparent text-zinc-500'
-                  }`}
-                >
-                  <tab.icon className="w-3.5 h-3.5" />
-                  <span className="truncate max-w-full px-1">{tab.label}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
-              {rightTab === 'security' && (
-                <>
-                  <div className={`p-3 rounded border ${borderCol} space-y-2.5`}>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-[11px] text-zinc-400">คะแนนความปลอดภัยเรียลไทม์</div>
-                        <div className="text-2xl font-mono font-bold text-emerald-400">
-                          {auditReport.overallScore} <span className="text-xs text-zinc-500">/ 100</span>
-                        </div>
-                      </div>
-                      <div className={`flex p-0.5 rounded border ${borderCol} bg-zinc-900 text-[10px]`}>
-                        <button
-                          onClick={() => setSecViewMode('combined')}
-                          className={`px-2 py-1 rounded ${secViewMode === 'combined' ? 'bg-blue-600 text-white' : 'text-zinc-400'}`}
-                        >
-                          {t.combinedView}
-                        </button>
-                        <button
-                          onClick={() => setSecViewMode('split')}
-                          className={`px-2 py-1 rounded ${secViewMode === 'split' ? 'bg-blue-600 text-white' : 'text-zinc-400'}`}
-                        >
-                          {t.splitView}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-purple-400 flex items-center gap-1">
-                          <Activity className="w-3 h-3" /> {t.stealthPentest}
-                        </span>
-                        <button
-                          onClick={() => setPentestRunning((v) => !v)}
-                          className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300"
-                        >
-                          {pentestRunning ? 'ACTIVE 0.3Hz' : 'PAUSED'}
-                        </button>
-                      </div>
-                      <div className="max-h-20 overflow-y-auto space-y-1 font-mono text-[10px] text-zinc-400 bg-zinc-950/60 p-1.5 rounded">
-                        {pentestLogs.map((log, i) => (
-                          <div key={i}>
-                            <span className="text-zinc-500">[{log.time}]</span> {log.probe} → <span className="text-emerald-400">{log.result}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {secViewMode === 'combined' ? (
-                    <div className="space-y-2">
-                      {auditReport.modules.map((m) => (
-                        <div key={m.id} className={`p-2.5 rounded border ${borderCol} flex items-center justify-between`}>
-                          <span className="font-medium text-zinc-200">{m.name}</span>
-                          <span className="font-mono text-emerald-400 font-semibold">{m.score}/100</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {auditReport.modules.map((m) => (
-                        <div key={m.id} className={`p-2.5 rounded border ${borderCol} space-y-1.5`}>
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-zinc-100">{m.name}</span>
-                            <span className="font-mono text-xs text-emerald-400">{m.score}/100</span>
-                          </div>
-                          <div className="text-[11px] text-amber-300/90">
-                            <b>ไม่ปลอดภัยยังไง:</b> {m.whyInsecure}
-                          </div>
-                          <div className="text-[11px] text-red-400/90">
-                            <b>ช่องโหว่ที่อาจเจอ:</b> {m.cwe}
-                          </div>
-                          <div className="p-1.5 rounded bg-zinc-950 font-mono text-[10px] space-y-1">
-                            <div className="text-red-400">- เสี่ยง: {m.vulnExample}</div>
-                            <div className="text-emerald-400">+ ปลอดภัย: {m.safeExample}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-
-              {rightTab === 'debug' && (
-                <div className={`p-3 rounded border ${borderCol} text-center space-y-1`}>
-                  <CheckCircle2 className="w-6 h-6 text-emerald-400 mx-auto" />
-                  <div className="font-medium">ตรวจโค้ดตลอดเวลา (Continuous Linter)</div>
-                  <p className="text-[11px] text-zinc-400">
-                    ระบบวิเคราะห์โครงสร้างโค้ดทุกไฟล์เรียลไทม์โดยไม่รอการบันทึกขึ้น GitHub
-                  </p>
-                </div>
-              )}
-
-              {rightTab === 'arch' && (
-                <div className={`p-3 rounded border ${borderCol} space-y-2`}>
-                  <div className="font-semibold text-zinc-200">สถาปัตยกรรมสำรองข้อมูล 2 ชั้น (Dual-Tier Sync)</div>
-                  <p className="text-[11px] text-zinc-400 leading-relaxed">
-                    1. <b>ชั้นที่ 1 (Local Offline 7s):</b> บันทึกลง IndexedDB ในเครื่องทุก 7 วินาทีหลังพิมพ์<br />
-                    2. <b>ชั้นที่ 2 (GitHub / Cloud 5m):</b> Push ขึ้น GitHub เมื่อกดบันทึกหรือพักเขียนครบ 5 นาที
-                  </p>
-                </div>
-              )}
-
-              {rightTab === 'skills' && (
-                <div className="space-y-2.5">
-                  <div className={`p-2.5 rounded border ${borderCol} space-y-1.5`}>
-                    <div className="font-medium">เพิ่มสกิล / สไตล์การเขียนโค้ดให้ AI</div>
-                    <input
-                      value={newSkillTitle}
-                      onChange={(e) => setNewSkillTitle(e.target.value)}
-                      placeholder="ชื่อกฎ เช่น Clean ESP32 State Machine"
-                      className={`w-full px-2 py-1 rounded border ${borderCol} bg-zinc-900`}
-                    />
-                    <input
-                      value={newSkillRule}
-                      onChange={(e) => setNewSkillRule(e.target.value)}
-                      placeholder="รายละเอียดคำสั่งให้ AI ปฏิบัติตาม..."
-                      className={`w-full px-2 py-1 rounded border ${borderCol} bg-zinc-900`}
-                    />
-                    <button
-                      onClick={() => {
-                        if (!newSkillTitle.trim()) return;
-                        setAiSkills((prev) => [
-                          ...prev,
-                          { id: `sk_${Date.now()}`, title: newSkillTitle, rule: newSkillRule, active: true }
-                        ]);
-                        setNewSkillTitle('');
-                        setNewSkillRule('');
-                      }}
-                      className="w-full py-1 rounded bg-blue-600 text-white font-medium"
-                    >
-                      บันทึก AI Skill
-                    </button>
-                  </div>
-                  {aiSkills.map((sk) => (
-                    <div key={sk.id} className={`p-2 rounded border ${borderCol} space-y-1`}>
-                      <div className="font-medium text-blue-400">{sk.title}</div>
-                      <div className="text-[11px] text-zinc-400">{sk.rule}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            {renderRightPanelContent()}
           </aside>
+        )}
+
+        {/* Mobile Full-Screen Slide-Up Drawer for Right Panel (Security / Debugger / Architect / AI Skills) */}
+        {isMobile && rightOpen && (
+          <div className={`fixed inset-x-0 top-11 bottom-14 z-30 ${panelBg} flex flex-col`}>
+            <div className={`px-3 py-2 border-b ${borderCol} flex items-center justify-between bg-zinc-900/60 shrink-0`}>
+              <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5" /> เกราะความปลอดภัย & AI ({auditReport.overallScore}/100)
+              </span>
+              <button
+                onClick={() => setRightOpen(false)}
+                className="px-2.5 py-1 rounded-md bg-zinc-800 text-zinc-200 text-xs flex items-center gap-1"
+              >
+                <Code2 className="w-3.5 h-3.5 text-blue-400" /> กลับไปเขียนโค้ด
+              </button>
+            </div>
+            {renderRightPanelContent()}
+          </div>
         )}
       </div>
 
+      {/* === DEDICATED MOBILE BOTTOM NAVIGATION BAR (< 768px) === */}
+      <nav className={`flex md:hidden h-14 border-t ${borderCol} ${panelBg} grid grid-cols-5 shrink-0 z-40`}>
+        {[
+          { id: 'editor', icon: Code2, label: 'โค้ด' },
+          { id: 'files', icon: Files, label: `ไฟล์ (${files.length})` },
+          { id: 'terminal', icon: TerminalIcon, label: 'รัน / จอ' },
+          { id: 'flasher', icon: Cpu, label: 'บอร์ด' },
+          { id: 'security', icon: ShieldAlert, label: `เกราะ ${auditReport.overallScore}` }
+        ].map((nav) => {
+          const isActive = activeMobileNav === nav.id;
+          return (
+            <button
+              key={nav.id}
+              onClick={() => switchMobileWorkspace(nav.id)}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition ${
+                isActive ? 'text-blue-400 bg-blue-500/10' : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+            >
+              <nav.icon className={`w-4 h-4 ${nav.id === 'security' && isActive ? 'text-emerald-400' : ''}`} />
+              <span>{nav.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* === MODALS === */}
       {newFileModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-          <div className={`${panelBg} border ${borderCol} rounded-lg w-full max-w-md p-4 space-y-3`}>
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-md p-4 space-y-3`}>
             <div className="flex items-center justify-between">
               <span className="font-semibold text-sm">สร้างไฟล์ใหม่ (รองรับ 24 ภาษา)</span>
-              <button onClick={() => setNewFileModal(false)}><X className="w-4 h-4" /></button>
+              <button onClick={() => setNewFileModal(false)} className="p-1"><X className="w-4 h-4" /></button>
             </div>
             <input
               value={newFileName}
               onChange={(e) => setNewFileName(e.target.value)}
               placeholder="ชื่อไฟล์ เช่น sensor_node"
-              className={`w-full px-3 py-1.5 rounded border ${borderCol} bg-zinc-900 text-xs font-mono`}
+              className={`w-full px-3 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-900 text-xs font-mono`}
             />
             <select
               value={newFileLang}
               onChange={(e) => setNewFileLang(e.target.value)}
-              className={`w-full px-3 py-1.5 rounded border ${borderCol} bg-zinc-900 text-xs`}
+              className={`w-full px-3 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-900 text-xs`}
             >
               {LANGUAGES.map((l) => (
                 <option key={l.id} value={l.id}>{l.name} ({l.ext})</option>
               ))}
             </select>
-            <button onClick={handleCreateFile} className="w-full py-2 rounded bg-zinc-100 text-zinc-950 text-xs font-semibold">
+            <button onClick={handleCreateFile} className="w-full py-2.5 md:py-2 rounded-lg bg-zinc-100 text-zinc-950 text-xs font-semibold">
               สร้างไฟล์
             </button>
           </div>
@@ -1791,13 +2090,13 @@ export default function App() {
       )}
 
       {cloudModalOpen && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
-          <div className={`${panelBg} border ${borderCol} rounded-lg w-full max-w-2xl p-4 space-y-4 max-h-[90vh] overflow-y-auto`}>
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-3 md:p-4 z-50">
+          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-2xl p-4 space-y-4 max-h-[88dvh] overflow-y-auto`}>
             <div className="flex items-center justify-between">
               <div className="font-semibold text-sm flex items-center gap-2">
                 <FolderGit2 className="w-4 h-4 text-blue-400" /> {t.cloudHub}
               </div>
-              <button onClick={() => setCloudModalOpen(false)}><X className="w-4 h-4" /></button>
+              <button onClick={() => setCloudModalOpen(false)} className="p-1"><X className="w-4 h-4" /></button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1807,7 +2106,7 @@ export default function App() {
                   <button
                     key={p.id}
                     onClick={() => setSelectedProvider(p.id)}
-                    className={`p-2 rounded border text-left transition ${
+                    className={`p-2 rounded-lg border text-left transition ${
                       selectedProvider === p.id ? 'border-blue-500 bg-blue-500/10' : `${borderCol} hover:bg-zinc-900`
                     }`}
                   >
@@ -1822,22 +2121,22 @@ export default function App() {
             </div>
 
             {selectedProvider === 'github' ? (
-              <div className={`p-3 rounded border ${borderCol} space-y-3 bg-zinc-900/40`}>
+              <div className={`p-3 rounded-lg border ${borderCol} space-y-3 bg-zinc-900/40`}>
                 <div className="text-xs font-medium text-zinc-200">
                   เชื่อมต่อ GitHub จริง (ดึงโค้ดเก่ามาทำต่อได้ทันที + Push เมื่อกดบันทึกหรือพักเขียนครบ 5 นาที)
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="password"
                     value={ghToken}
                     onChange={(e) => setGhToken(e.target.value)}
-                    placeholder="วาง GitHub Personal Access Token (ghp_... หรือ github_pat_...)"
-                    className={`flex-1 px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-xs`}
+                    placeholder="วาง GitHub Personal Access Token (ghp_...)"
+                    className={`flex-1 px-2.5 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-xs`}
                   />
                   <button
                     onClick={handleConnectGitHub}
                     disabled={ghLoading}
-                    className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
+                    className="px-3 py-2 md:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shrink-0"
                   >
                     {ghLoading ? 'กำลังเชื่อม...' : ghUser ? `เชื่อมแล้ว (@${ghUser.login})` : 'เชื่อมต่อ GitHub'}
                   </button>
@@ -1846,11 +2145,11 @@ export default function App() {
 
                 {ghRepos.length > 0 && (
                   <div className="space-y-2 pt-2 border-t border-zinc-800">
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <select
                         value={ghSelectedRepo}
                         onChange={(e) => handleSelectRepo(e.target.value)}
-                        className={`flex-1 px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-xs`}
+                        className={`flex-1 px-2.5 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-xs`}
                       >
                         {ghRepos.map((r) => (
                           <option key={r.id} value={r.full_name}>{r.full_name} ({r.default_branch})</option>
@@ -1860,19 +2159,19 @@ export default function App() {
                         value={ghSearch}
                         onChange={(e) => setGhSearch(e.target.value)}
                         placeholder="ค้นหาไฟล์ใน Repo..."
-                        className={`px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 text-xs`}
+                        className={`px-2.5 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-950 text-xs`}
                       />
                     </div>
 
-                    <div className="max-h-44 overflow-y-auto divide-y divide-zinc-800/80 border border-zinc-800 rounded bg-zinc-950">
+                    <div className="max-h-44 overflow-y-auto divide-y divide-zinc-800/80 border border-zinc-800 rounded-lg bg-zinc-950">
                       {ghTree
                         .filter((item) => item.path.toLowerCase().includes(ghSearch.toLowerCase()))
                         .map((item) => (
-                          <div key={item.sha} className="px-3 py-1.5 flex items-center justify-between text-xs hover:bg-zinc-900">
+                          <div key={item.sha} className="px-3 py-2 md:py-1.5 flex items-center justify-between gap-2 text-xs hover:bg-zinc-900">
                             <span className="font-mono truncate">{item.path}</span>
                             <button
                               onClick={() => handlePullFromGitHub(item.path)}
-                              className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 text-[11px] shrink-0"
+                              className="px-2.5 py-1 md:py-0.5 rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 text-[11px] shrink-0"
                             >
                               ดึงมาแก้ไข
                             </button>
@@ -1883,7 +2182,7 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className={`p-3 rounded border ${borderCol} space-y-2 bg-zinc-900/40 text-xs`}>
+              <div className={`p-3 rounded-lg border ${borderCol} space-y-2 bg-zinc-900/40 text-xs`}>
                 <div className="font-medium">
                   {CLOUD_PROVIDERS.find((p) => p.id === selectedProvider)?.name} — เชื่อมต่อแบบ 1-Click
                 </div>
@@ -1896,12 +2195,12 @@ export default function App() {
                     value={gdriveToken}
                     onChange={(e) => setGdriveToken(e.target.value)}
                     placeholder="Google OAuth Access Token (เว้นว่างได้เพื่อใช้โหมดเชื่อมต่อด่วน)"
-                    className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-xs`}
+                    className={`w-full px-2.5 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-950 font-mono text-xs`}
                   />
                 )}
                 <button
                   onClick={() => handleToggleCloudProvider(selectedProvider)}
-                  className="px-3 py-1.5 rounded bg-emerald-600 text-white font-medium"
+                  className="px-3 py-2 md:py-1.5 rounded-lg bg-emerald-600 text-white font-medium"
                 >
                   {connectedProviders.includes(selectedProvider) ? '✓ เชื่อมต่ออยู่ (คลิกเพื่อยกเลิก)' : 'เชื่อมต่อทันที'}
                 </button>
@@ -1913,12 +2212,12 @@ export default function App() {
 
       {vaultModalOpen && (
         <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
-          <div className={`${panelBg} border ${borderCol} rounded-lg w-full max-w-md p-4 space-y-3 text-xs`}>
+          <div className={`${panelBg} border ${borderCol} rounded-xl w-full max-w-md p-4 space-y-3 text-xs`}>
             <div className="flex items-center justify-between">
               <span className="font-semibold text-sm flex items-center gap-1.5">
                 <Shield className="w-4 h-4 text-emerald-400" /> ตู้นิรภัย Web Crypto (AES-GCM 256-bit)
               </span>
-              <button onClick={() => setVaultModalOpen(false)}><X className="w-4 h-4" /></button>
+              <button onClick={() => setVaultModalOpen(false)} className="p-1"><X className="w-4 h-4" /></button>
             </div>
             <p className="text-zinc-400">
               เข้ารหัส GitHub Token และ API Key ด้วย PBKDF2 + AES-GCM 256-bit ก่อนบันทึกใน IndexedDB
@@ -1928,7 +2227,7 @@ export default function App() {
               value={vaultPassphrase}
               onChange={(e) => setVaultPassphrase(e.target.value)}
               placeholder="ตั้งรหัสผ่านหลักของตู้เซฟ..."
-              className={`w-full px-3 py-1.5 rounded border ${borderCol} bg-zinc-900`}
+              className={`w-full px-3 py-2 md:py-1.5 rounded-lg border ${borderCol} bg-zinc-900`}
             />
             <div className="flex gap-2">
               <button
@@ -1945,7 +2244,7 @@ export default function App() {
                   setVaultUnlocked(true);
                   setVaultModalOpen(false);
                 }}
-                className="flex-1 py-1.5 rounded bg-emerald-600 text-white font-medium"
+                className="flex-1 py-2 md:py-1.5 rounded-lg bg-emerald-600 text-white font-medium"
               >
                 {vaultExists ? 'ปลดล็อกตู้เซฟ' : 'สร้างและเข้ารหัสตู้เซฟ'}
               </button>
@@ -1956,9 +2255,9 @@ export default function App() {
                     setVaultPassphrase('');
                     setGhToken('');
                   }}
-                  className="px-3 py-1.5 rounded bg-red-500/20 text-red-400"
+                  className="px-3 py-2 md:py-1.5 rounded-lg bg-red-500/20 text-red-400"
                 >
-                  ล็อกทันที (ล้าง RAM)
+                  ล็อกทันที
                 </button>
               )}
             </div>
