@@ -41,9 +41,13 @@ import {
   ArrowLeftRight,
   Activity,
   Send,
-  Radio
+  Radio,
+  ExternalLink,
+  Check,
+  Palette,
+  Package
 } from 'lucide-react';
-import { LANGUAGES, HARDWARE_BOARDS } from './data/languagesAndBoards.js';
+import { LANGUAGES as BASE_LANGUAGES, HARDWARE_BOARDS } from './data/languagesAndBoards.js';
 import {
   INTELLISENSE_CATALOG,
   STARTER_KITS,
@@ -64,6 +68,8 @@ import {
 import BoardAndChartStudio from './components/BoardAndChartStudio.jsx';
 
 const SNAPSHOT_STORAGE_KEY = 'aether_enc_snapshot_7s';
+const EXTENSIONS_STORAGE_KEY = 'aether_vscode_extensions_v1';
+const BROADCAST_CHANNEL_NAME = 'aether_ide_live_bridge';
 
 function formatTimeNow() {
   const d = new Date();
@@ -74,7 +80,647 @@ function getByteSize(str) {
   return new TextEncoder().encode(str || '').length;
 }
 
-// === ศูนย์เชื่อมต่อและตรวจสอบการรับ-ส่งข้อมูลจริง (Zero Fake Telemetry) ===
+// === รายการภาษาเขียนโปรแกรม 42 ภาษา ครบทุกสายงาน ===
+const EXTRA_LANGUAGES = [
+  // 1. Embedded & Hardware
+  {
+    id: 'cpp',
+    name: 'C++ (Arduino / ESP-IDF)',
+    ext: '.cpp',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `#include <Arduino.h>\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(2, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(2, HIGH);\n  delay(500);\n  digitalWrite(2, LOW);\n  delay(500);\n}\n`
+  },
+  {
+    id: 'c',
+    name: 'Embedded C (AVR / STM32 / PIC)',
+    ext: '.c',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `#include <stdint.h>\n#include <stdbool.h>\n\nint main(void) {\n  volatile uint32_t counter = 0;\n  while (1) {\n    counter++;\n  }\n  return 0;\n}\n`
+  },
+  {
+    id: 'micropython',
+    name: 'MicroPython (ESP32 / RP2040)',
+    ext: '.py',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `from machine import Pin\nimport time\n\nled = Pin(2, Pin.OUT)\n\nwhile True:\n    led.toggle()\n    time.sleep(0.5)\n`
+  },
+  {
+    id: 'circuitpython',
+    name: 'CircuitPython (Adafruit)',
+    ext: '.py',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `import time\nimport board\nimport digitalio\n\nled = digitalio.DigitalInOut(board.LED)\nled.direction = digitalio.Direction.OUTPUT\n\nwhile True:\n    led.value = not led.value\n    time.sleep(0.5)\n`
+  },
+  {
+    id: 'rust_embedded',
+    name: 'Rust Embedded (no_std / ESP-RS)',
+    ext: '.rs',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `#![no_std]\n#![no_main]\n\nfn main() -> ! {\n    loop {\n        // Embedded Rust main loop\n    }\n}\n`
+  },
+  {
+    id: 'zig',
+    name: 'Zig (Embedded / Bare-metal)',
+    ext: '.zig',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `const std = @import("std");\n\npub fn main() !void {\n    std.debug.print("AetherIDE Zig Ready\\n", .{});\n}\n`
+  },
+  {
+    id: 'asm',
+    name: 'Assembly (ARM / RISC-V / AVR)',
+    ext: '.asm',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `.global _start\n.text\n_start:\n    MOV R0, #1\n    MOV R1, #2\n    ADD R2, R0, R1\n    B _start\n`
+  },
+  {
+    id: 'verilog',
+    name: 'Verilog HDL (FPGA)',
+    ext: '.v',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `module blink_counter (\n    input wire clk,\n    input wire rst_n,\n    output reg led\n);\n    always @(posedge clk or negedge rst_n) begin\n        if (!rst_n) led <= 1'b0;\n        else led <= ~led;\n    end\nendmodule\n`
+  },
+  {
+    id: 'systemverilog',
+    name: 'SystemVerilog',
+    ext: '.sv',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `module fsm_controller (\n    input logic clk,\n    input logic reset,\n    output logic active\n);\n    always_ff @(posedge clk) begin\n        if (reset) active <= 1'b0;\n        else active <= 1'b1;\n    end\nendmodule\n`
+  },
+  {
+    id: 'vhdl',
+    name: 'VHDL (FPGA)',
+    ext: '.vhd',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `library IEEE;\nuse IEEE.STD_LOGIC_1164.ALL;\n\nentity led_driver is\n    Port ( clk : in STD_LOGIC;\n           led : out STD_LOGIC );\nend led_driver;\n`
+  },
+  {
+    id: 'platformio_ini',
+    name: 'PlatformIO Config (platformio.ini)',
+    ext: '.ini',
+    category: 'Embedded & ฮาร์ดแวร์',
+    template: `[env:esp32-s3-devkitc-1]\nplatform = espressif32\nboard = esp32-s3-devkitc-1\nframework = arduino\nmonitor_speed = 115200\n`
+  },
+
+  // 2. Web & Frontend
+  {
+    id: 'html',
+    name: 'HTML5 Web Page',
+    ext: '.html',
+    category: 'เว็บ & Frontend',
+    template: `<!DOCTYPE html>\n<html lang="th">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Aether Live Web</title>\n  <style>\n    body { font-family: sans-serif; background: #09090b; color: #f4f4f5; padding: 24px; }\n    button { padding: 10px 16px; border-radius: 8px; border: none; background: #2563eb; color: #fff; cursor: pointer; }\n  </style>\n</head>\n<body>\n  <h2>AetherIDE Live Control</h2>\n  <button onclick="sendPin(2, 1)">เปิด GPIO 2 (HIGH)</button>\n  <button onclick="sendPin(2, 0)">ปิด GPIO 2 (LOW)</button>\n  <pre id="log">รอรับข้อมูลจากบอร์ด...</pre>\n  <script>\n    function sendPin(pin, value) {\n      if (window.aetherSendPin) window.aetherSendPin(pin, value);\n      window.parent.postMessage({ source: 'aether-web-bridge', type: 'SET_PIN', pin, value }, '*');\n    }\n    window.addEventListener('message', (e) => {\n      if (e.data && e.data.source === 'aether-board-sim') {\n        document.getElementById('log').textContent = JSON.stringify(e.data, null, 2);\n      }\n    });\n  </script>\n</body>\n</html>\n`
+  },
+  {
+    id: 'css',
+    name: 'CSS3 Stylesheet',
+    ext: '.css',
+    category: 'เว็บ & Frontend',
+    template: `:root {\n  --bg: #09090b;\n  --accent: #3b82f6;\n}\n\nbody {\n  margin: 0;\n  background: var(--bg);\n  color: #ffffff;\n}\n`
+  },
+  {
+    id: 'javascript',
+    name: 'JavaScript (ES2026)',
+    ext: '.js',
+    category: 'เว็บ & Frontend',
+    template: `const bc = new BroadcastChannel('aether_ide_live_bridge');\n\nbc.onmessage = (event) => {\n  console.log('Received from IDE:', event.data);\n};\n`
+  },
+  {
+    id: 'typescript',
+    name: 'TypeScript (TS)',
+    ext: '.ts',
+    category: 'เว็บ & Frontend',
+    template: `interface SensorPacket {\n  pin: number;\n  value: number;\n  timestamp: number;\n}\n\nfunction parsePacket(pkt: SensorPacket): string {\n  return \`GPIO \${pkt.pin} = \${pkt.value}\`;\n}\n`
+  },
+  {
+    id: 'jsx',
+    name: 'React JSX Component',
+    ext: '.jsx',
+    category: 'เว็บ & Frontend',
+    template: `import React, { useState } from 'react';\n\nexport default function SensorCard() {\n  const [active, setActive] = useState(false);\n  return (\n    <button onClick={() => setActive(!active)}>\n      {active ? 'ON' : 'OFF'}\n    </button>\n  );\n}\n`
+  },
+  {
+    id: 'tsx',
+    name: 'React TSX (TypeScript)',
+    ext: '.tsx',
+    category: 'เว็บ & Frontend',
+    template: `import React from 'react';\n\ntype Props = { label: string; value: number };\n\nexport const Gauge: React.FC<Props> = ({ label, value }) => (\n  <div>{label}: {value}</div>\n);\n`
+  },
+  {
+    id: 'vue',
+    name: 'Vue 3 Single File Component',
+    ext: '.vue',
+    category: 'เว็บ & Frontend',
+    template: `<script setup>\nimport { ref } from 'vue';\nconst count = ref(0);\n</script>\n\n<template>\n  <button @click="count++">Count: {{ count }}</button>\n</template>\n`
+  },
+  {
+    id: 'svelte',
+    name: 'Svelte Component',
+    ext: '.svelte',
+    category: 'เว็บ & Frontend',
+    template: `<script>\n  let pinState = 0;\n</script>\n\n<button on:click={() => (pinState = pinState ? 0 : 1)}>\n  Pin State: {pinState}\n</button>\n`
+  },
+  {
+    id: 'graphql',
+    name: 'GraphQL Schema & Query',
+    ext: '.graphql',
+    category: 'เว็บ & Frontend',
+    template: `type Device {\n  id: ID!\n  board: String!\n  online: Boolean!\n}\n\ntype Query {\n  devices: [Device!]!\n}\n`
+  },
+
+  // 3. Backend & General Purpose
+  {
+    id: 'python',
+    name: 'Python 3',
+    ext: '.py',
+    category: 'Backend & ทั่วไป',
+    template: `import json\n\ndef main():\n    payload = {"status": "ready", "version": 3}\n    print(json.dumps(payload))\n\nif __name__ == "__main__":\n    main()\n`
+  },
+  {
+    id: 'go',
+    name: 'Go (Golang)',
+    ext: '.go',
+    category: 'Backend & ทั่วไป',
+    template: `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("AetherIDE Go Service Ready")\n}\n`
+  },
+  {
+    id: 'java',
+    name: 'Java (JDK 21)',
+    ext: '.java',
+    category: 'Backend & ทั่วไป',
+    template: `public class Main {\n    public static void main(String[] args) {\n        System.out.println("AetherIDE Java Ready");\n    }\n}\n`
+  },
+  {
+    id: 'csharp',
+    name: 'C# (.NET 9)',
+    ext: '.cs',
+    category: 'Backend & ทั่วไป',
+    template: `using System;\n\nclass Program {\n    static void Main() {\n        Console.WriteLine("AetherIDE C# Ready");\n    }\n}\n`
+  },
+  {
+    id: 'kotlin',
+    name: 'Kotlin',
+    ext: '.kt',
+    category: 'Backend & ทั่วไป',
+    template: `fun main() {\n    println("AetherIDE Kotlin Ready")\n}\n`
+  },
+  {
+    id: 'swift',
+    name: 'Swift',
+    ext: '.swift',
+    category: 'Backend & ทั่วไป',
+    template: `import Foundation\n\nprint("AetherIDE Swift Ready")\n`
+  },
+  {
+    id: 'dart',
+    name: 'Dart (Flutter)',
+    ext: '.dart',
+    category: 'Backend & ทั่วไป',
+    template: `void main() {\n  print('AetherIDE Dart Ready');\n}\n`
+  },
+  {
+    id: 'php',
+    name: 'PHP 8',
+    ext: '.php',
+    category: 'Backend & ทั่วไป',
+    template: `<?php\ndeclare(strict_types=1);\n\necho json_encode(['status' => 'ok']);\n`
+  },
+  {
+    id: 'ruby',
+    name: 'Ruby',
+    ext: '.rb',
+    category: 'Backend & ทั่วไป',
+    template: `puts "AetherIDE Ruby Ready"\n`
+  },
+  {
+    id: 'lua',
+    name: 'Lua (NodeMCU / Embedded)',
+    ext: '.lua',
+    category: 'Backend & ทั่วไป',
+    template: `gpio.mode(4, gpio.OUTPUT)\ngpio.write(4, gpio.HIGH)\nprint("Lua GPIO Ready")\n`
+  },
+  {
+    id: 'r',
+    name: 'R (Data & Statistics)',
+    ext: '.r',
+    category: 'Backend & ทั่วไป',
+    template: `values <- c(10, 20, 30, 40)\nprint(mean(values))\n`
+  },
+
+  // 4. Systems, Shell & Data
+  {
+    id: 'sql',
+    name: 'SQL (PostgreSQL / SQLite)',
+    ext: '.sql',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `CREATE TABLE telemetry (\n  id INTEGER PRIMARY KEY,\n  pin INTEGER NOT NULL,\n  val REAL NOT NULL,\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);\n`
+  },
+  {
+    id: 'bash',
+    name: 'Bash / Shell Script',
+    ext: '.sh',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `#!/usr/bin/env bash\nset -euo pipefail\n\necho "Deploying AetherIDE project..."\n`
+  },
+  {
+    id: 'powershell',
+    name: 'PowerShell Script',
+    ext: '.ps1',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `$ErrorActionPreference = "Stop"\nWrite-Output "AetherIDE PowerShell Ready"\n`
+  },
+  {
+    id: 'json',
+    name: 'JSON Data / Config',
+    ext: '.json',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `{\n  "project": "aether-ide",\n  "version": "1.0.0",\n  "bridge": true\n}\n`
+  },
+  {
+    id: 'yaml',
+    name: 'YAML Workflow / Config',
+    ext: '.yaml',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `name: Build and Deploy\non: [push]\njobs:\n  build:\n    runs-on: ubuntu-latest\n`
+  },
+  {
+    id: 'toml',
+    name: 'TOML Config',
+    ext: '.toml',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `[package]\nname = "aether-firmware"\nversion = "0.1.0"\n`
+  },
+  {
+    id: 'xml',
+    name: 'XML / SVG Document',
+    ext: '.xml',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `<?xml version="1.0" encoding="UTF-8"?>\n<project name="aether-ide" />\n`
+  },
+  {
+    id: 'markdown',
+    name: 'Markdown Documentation',
+    ext: '.md',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `# เอกสารโปรเจกต์\n\n- บอร์ด: ยังไม่ได้เลือก\n- สถานะ: พร้อมทดสอบ\n`
+  },
+  {
+    id: 'dockerfile',
+    name: 'Dockerfile',
+    ext: '.dockerfile',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm install && npm run build\n`
+  },
+  {
+    id: 'makefile',
+    name: 'Makefile',
+    ext: '.mk',
+    category: 'ระบบ, Shell & ข้อมูล',
+    template: `all:\n\t@echo "Building firmware..."\n\nclean:\n\trm -rf build/\n`
+  },
+
+  // 5. Graphics & Shaders
+  {
+    id: 'glsl',
+    name: 'GLSL Shader (WebGL / OpenGL)',
+    ext: '.glsl',
+    category: 'กราฟิก & Shader',
+    template: `precision mediump float;\nuniform float u_time;\nvoid main() {\n  gl_FragColor = vec4(abs(sin(u_time)), 0.4, 0.9, 1.0);\n}\n`
+  }
+];
+
+const ALL_LANGUAGES = (() => {
+  const map = new Map();
+  EXTRA_LANGUAGES.forEach((l) => map.set(l.id, l));
+  (BASE_LANGUAGES || []).forEach((l) => {
+    if (!map.has(l.id)) {
+      map.set(l.id, { ...l, category: l.category || 'ภาษาเพิ่มเติม' });
+    }
+  });
+  return Array.from(map.values());
+})();
+
+// === แคตตาล็อกส่วนเสริมสไตล์ VS Code (24 Extensions พร้อมระบบติดตั้งและรันจริง) ===
+const VSCODE_EXTENSIONS_CATALOG = [
+  {
+    id: 'aether.newtab-bridge',
+    name: 'Aether Live Tab Bridge SDK',
+    publisher: 'aether-official',
+    version: '2.4.0',
+    category: 'เว็บ/UI',
+    badgeColor: 'bg-blue-600',
+    shortIcon: 'BR',
+    desc: 'แทรกสคริปต์เชื่อมต่อแท็บใหม่ ↔ บอร์ดฮาร์ดแวร์แบบสองทาง (BroadcastChannel)',
+    actionLabel: 'แทรกโค้ดเชื่อมต่อแท็บใหม่',
+    targetLang: 'html',
+    defaultFileName: 'bridge.html',
+    snippet: `<script>\n  const aetherBus = new BroadcastChannel('aether_ide_live_bridge');\n  window.aetherSendPin = (pin, value) => {\n    aetherBus.postMessage({ source: 'aether-web-bridge', type: 'SET_PIN', pin, value });\n  };\n  aetherBus.onmessage = (e) => console.log('จากบอร์ด:', e.data);\n</script>\n`
+  },
+  {
+    id: 'esbenp.prettier-vscode',
+    name: 'Prettier - Code Formatter',
+    publisher: 'esbenp',
+    version: '11.0.0',
+    category: 'เครื่องมือ',
+    badgeColor: 'bg-pink-600',
+    shortIcon: 'PR',
+    desc: 'จัดระเบียบย่อหน้า วงเล็บ และช่องว่างของไฟล์โค้ดปัจจุบันให้อ่านง่ายอัตโนมัติ',
+    actionLabel: 'จัดรูปแบบโค้ดไฟล์นี้ทันที',
+    actionType: 'FORMAT_CODE'
+  },
+  {
+    id: 'platformio.platformio-ide',
+    name: 'PlatformIO & ESP-IDF Pro',
+    publisher: 'platformio',
+    version: '3.3.4',
+    category: 'ฮาร์ดแวร์',
+    badgeColor: 'bg-orange-600',
+    shortIcon: 'PIO',
+    desc: 'ชุดคำสั่ง Wi-Fi, WebServer, PWM และ Dual-Core Task สำหรับ ESP32 / STM32',
+    actionLabel: 'แทรกโค้ด ESP32 Wi-Fi + WebServer',
+    targetLang: 'cpp',
+    defaultFileName: 'esp32_wifi.cpp',
+    snippet: `#include <WiFi.h>\n#include <WebServer.h>\n\nWebServer server(80);\n\nvoid initNetwork(const char* ssid, const char* pass) {\n  WiFi.begin(ssid, pass);\n  while (WiFi.status() != WL_CONNECTED) { delay(250); }\n  server.on("/status", []() { server.send(200, "application/json", "{\\"ok\\":true}"); });\n  server.begin();\n}\n`
+  },
+  {
+    id: 'ms-vscode.cpptools',
+    name: 'C/C++ IntelliSense & Memory Guard',
+    publisher: 'ms-vscode',
+    version: '1.22.1',
+    category: 'ภาษา',
+    badgeColor: 'bg-sky-600',
+    shortIcon: 'C++',
+    desc: 'ตัวช่วยเขียน C/C++ Embedded พร้อมเทมเพลต Interrupt, I2C และ SPI',
+    actionLabel: 'แทรกเทมเพลต I2C + Interrupt',
+    targetLang: 'cpp',
+    defaultFileName: 'i2c_driver.cpp',
+    snippet: `#include <Wire.h>\n\nvolatile bool irqTriggered = false;\nvoid IRAM_ATTR onHardwareIrq() { irqTriggered = true; }\n\nvoid setupI2C() {\n  Wire.begin(21, 22);\n  attachInterrupt(digitalPinToInterrupt(4), onHardwareIrq, RISING);\n}\n`
+  },
+  {
+    id: 'ms-python.python',
+    name: 'Python & MicroPython Pack',
+    publisher: 'ms-python',
+    version: '2026.2.0',
+    category: 'ภาษา',
+    badgeColor: 'bg-yellow-600',
+    shortIcon: 'PY',
+    desc: 'ชุดคำสั่ง Python 3, AsyncIO และ MicroPython PWM / ADC สำหรับบอร์ดไมโครคอนโทรลเลอร์',
+    actionLabel: 'แทรกโค้ด MicroPython PWM + ADC',
+    targetLang: 'micropython',
+    defaultFileName: 'sensor_pwm.py',
+    snippet: `from machine import Pin, PWM, ADC\nimport time\n\npwm = PWM(Pin(2), freq=1000)\nadc = ADC(Pin(34))\nadc.atten(ADC.ATTN_11DB)\n\nwhile True:\n    val = adc.read()\n    pwm.duty(val >> 2)\n    time.sleep_ms(50)\n`
+  },
+  {
+    id: 'bradlc.vscode-tailwindcss',
+    name: 'Tailwind CSS IntelliSense',
+    publisher: 'tailwindlabs',
+    version: '0.14.0',
+    category: 'เว็บ/UI',
+    badgeColor: 'bg-cyan-600',
+    shortIcon: 'TW',
+    desc: 'สร้างหน้าแดชบอร์ดควบคุมบอร์ดด้วย Tailwind CSS พร้อมกริดและปุ่มกดสำเร็จรูป',
+    actionLabel: 'สร้างหน้าแดชบอร์ด Tailwind',
+    targetLang: 'html',
+    defaultFileName: 'dashboard.html',
+    snippet: `<!DOCTYPE html>\n<html><head><meta charset="UTF-8"><script src="https://cdn.tailwindcss.com"></script></head>\n<body class="bg-zinc-950 text-white p-6">\n  <div class="max-w-md mx-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-4">\n    <h1 class="text-lg font-bold text-blue-400">IoT Control Panel</h1>\n    <div class="grid grid-cols-2 gap-3">\n      <button onclick="window.aetherSendPin?.(2,1)" class="py-2 rounded-lg bg-emerald-600 font-semibold">เปิดไฟ LED</button>\n      <button onclick="window.aetherSendPin?.(2,0)" class="py-2 rounded-lg bg-red-600 font-semibold">ปิดไฟ LED</button>\n    </div>\n  </div>\n</body></html>\n`
+  },
+  {
+    id: 'ritwickdey.liveserver',
+    name: 'Live Server & Hot Reload',
+    publisher: 'ritwickdey',
+    version: '5.7.9',
+    category: 'เว็บ/UI',
+    badgeColor: 'bg-purple-600',
+    shortIcon: 'LS',
+    desc: 'เปิดหน้าเว็บพรีวิวและซิงค์การแก้ไขโค้ดไปยังแท็บเบราว์เซอร์ใหม่ทันที',
+    actionLabel: 'เปิดแท็บพรีวิว Live Server',
+    actionType: 'OPEN_NEW_TAB'
+  },
+  {
+    id: 'rust-lang.rust-analyzer',
+    name: 'rust-analyzer (Embedded HAL)',
+    publisher: 'rust-lang',
+    version: '0.4.21',
+    category: 'ภาษา',
+    badgeColor: 'bg-amber-700',
+    shortIcon: 'RS',
+    desc: 'รองรับภาษา Rust ระบบฝังตัว no_std, การจัดการหน่วยความจำปลอดภัยและ Struct',
+    actionLabel: 'แทรกโค้ด Rust RingBuffer',
+    targetLang: 'rust_embedded',
+    defaultFileName: 'ring_buffer.rs',
+    snippet: `pub struct RingBuffer<const N: usize> {\n    buf: [u8; N],\n    head: usize,\n}\n\nimpl<const N: usize> RingBuffer<N> {\n    pub const fn new() -> Self { Self { buf: [0; N], head: 0 } }\n}\n`
+  },
+  {
+    id: 'golang.go',
+    name: 'Go (Golang) WebSocket Server',
+    publisher: 'golang',
+    version: '0.44.0',
+    category: 'ภาษา',
+    badgeColor: 'bg-teal-600',
+    shortIcon: 'GO',
+    desc: 'เทมเพลต Go HTTP API และ Concurrent Worker สำหรับรับข้อมูลจากบอร์ด IoT',
+    actionLabel: 'แทรกโค้ด Go HTTP Telemetry',
+    targetLang: 'go',
+    defaultFileName: 'server.go',
+    snippet: `package main\n\nimport (\n\t"fmt"\n\t"net/http"\n)\n\nfunc main() {\n\thttp.HandleFunc("/telemetry", func(w http.ResponseWriter, r *http.Request) {\n\t\tfmt.Fprintf(w, "OK")\n\t})\n\thttp.ListenAndServe(":8080", nil)\n}\n`
+  },
+  {
+    id: 'dsznajder.es7-react-js-snippets',
+    name: 'TypeScript & React Hooks Pack',
+    publisher: 'dsznajder',
+    version: '4.4.3',
+    category: 'ภาษา',
+    badgeColor: 'bg-indigo-600',
+    shortIcon: 'TSX',
+    desc: 'ชุดคำสั่ง React Hooks, TypeScript Interfaces และ Custom BroadcastChannel Hook',
+    actionLabel: 'แทรก Hook เชื่อมต่อแท็บ React',
+    targetLang: 'tsx',
+    defaultFileName: 'useBridge.tsx',
+    snippet: `import { useEffect, useState } from 'react';\n\nexport function useAetherBridge() {\n  const [lastMsg, setLastMsg] = useState<any>(null);\n  useEffect(() => {\n    const bc = new BroadcastChannel('aether_ide_live_bridge');\n    bc.onmessage = (e) => setLastMsg(e.data);\n    return () => bc.close();\n  }, []);\n  return lastMsg;\n}\n`
+  },
+  {
+    id: 'zhuangtongfa.material-theme',
+    name: 'One Dark Pro (Editor Theme)',
+    publisher: 'binaryify',
+    version: '3.17.0',
+    category: 'ธีม',
+    badgeColor: 'bg-slate-700',
+    shortIcon: 'ODP',
+    desc: 'ธีมยอดนิยมอันดับ 1 ของ VS Code พื้นหลังโทนเทาเข้มสบายตาพร้อมตัวอักษรคมชัด',
+    actionLabel: 'ใช้ธีม One Dark Pro',
+    actionType: 'THEME_ONEDARK'
+  },
+  {
+    id: 'dracula-theme.theme-dracula',
+    name: 'Dracula Official (Editor Theme)',
+    publisher: 'dracula-theme',
+    version: '2.25.1',
+    category: 'ธีม',
+    badgeColor: 'bg-fuchsia-700',
+    shortIcon: 'DRC',
+    desc: 'ธีมสีม่วงเข้มคอนทราสต์สูง สำหรับเขียนโค้ดต่อเนื่องในที่แสงน้อย',
+    actionLabel: 'ใช้ธีม Dracula Official',
+    actionType: 'THEME_DRACULA'
+  },
+  {
+    id: 'monokai.theme-monokai-pro',
+    name: 'Monokai Pro (Editor Theme)',
+    publisher: 'monokai',
+    version: '1.2.3',
+    category: 'ธีม',
+    badgeColor: 'bg-yellow-700',
+    shortIcon: 'MNK',
+    desc: 'ธีมสีคลาสสิกโทนอุ่น ช่วยแยกโครงสร้างฟังก์ชันและตัวแปรชัดเจน',
+    actionLabel: 'ใช้ธีม Monokai Pro',
+    actionType: 'THEME_MONOKAI'
+  },
+  {
+    id: 'github.github-vscode-theme',
+    name: 'GitHub Dark Default (Theme)',
+    publisher: 'GitHub',
+    version: '6.3.5',
+    category: 'ธีม',
+    badgeColor: 'bg-zinc-700',
+    shortIcon: 'GH',
+    desc: 'ธีมสีดำสนิทมาตรฐาน GitHub ความคมชัดสูงระดับ OLED',
+    actionLabel: 'ใช้ธีม GitHub Dark',
+    actionType: 'THEME_DEFAULT'
+  },
+  {
+    id: 'mtxr.sqltools',
+    name: 'SQLTools & Database Schema',
+    publisher: 'mtxr',
+    version: '0.28.3',
+    category: 'ภาษา',
+    badgeColor: 'bg-emerald-700',
+    shortIcon: 'SQL',
+    desc: 'ชุดคำสั่งสร้างตารางฐานข้อมูล IoT Logs, Index และ Query วิเคราะห์ข้อมูล',
+    actionLabel: 'แทรกโครงสร้างตาราง SQL',
+    targetLang: 'sql',
+    defaultFileName: 'schema.sql',
+    snippet: `CREATE TABLE device_logs (\n  id SERIAL PRIMARY KEY,\n  device_id VARCHAR(64) NOT NULL,\n  gpio_pin INT NOT NULL,\n  state_val INT NOT NULL,\n  logged_at TIMESTAMP DEFAULT NOW()\n);\nCREATE INDEX idx_device_time ON device_logs(device_id, logged_at DESC);\n`
+  },
+  {
+    id: 'eriklynd.json-tools',
+    name: 'JSON Validator & Pretty Print',
+    publisher: 'eriklynd',
+    version: '1.0.2',
+    category: 'เครื่องมือ',
+    badgeColor: 'bg-lime-700',
+    shortIcon: '{}',
+    desc: 'ตรวจสอบความถูกต้องและจัดเรียงไฟล์ JSON ให้สวยงามในคลิกเดียว',
+    actionLabel: 'จัดเรียงไฟล์ JSON ปัจจุบัน',
+    actionType: 'FORMAT_JSON'
+  },
+  {
+    id: 'ms-azuretools.vscode-docker',
+    name: 'Docker & Container DevOps',
+    publisher: 'ms-azuretools',
+    version: '1.29.3',
+    category: 'เครื่องมือ',
+    badgeColor: 'bg-blue-700',
+    shortIcon: 'DKR',
+    desc: 'สร้าง Dockerfile และ Docker Compose สำหรับรันเซิร์ฟเวอร์ WebSocket / MQTT',
+    actionLabel: 'แทรก Dockerfile โปรเจกต์',
+    targetLang: 'dockerfile',
+    defaultFileName: 'Dockerfile',
+    snippet: `FROM node:22-alpine\nWORKDIR /app\nCOPY package*.json ./\nRUN npm ci --only=production\nCOPY . .\nEXPOSE 8080\nCMD ["node", "server.js"]\n`
+  },
+  {
+    id: 'slevesque.shader',
+    name: 'GLSL 60FPS Shader Lab',
+    publisher: 'slevesque',
+    version: '1.1.5',
+    category: 'เว็บ/UI',
+    badgeColor: 'bg-violet-600',
+    shortIcon: 'GL',
+    desc: 'ชุดคำสั่ง Fragment Shader 60FPS สำหรับงานกราฟิกแอนิเมชันบนเว็บ',
+    actionLabel: 'แทรกโค้ด GLSL Wave Shader',
+    targetLang: 'glsl',
+    defaultFileName: 'wave.glsl',
+    snippet: `precision highp float;\nuniform float u_time;\nuniform vec2 u_resolution;\nvoid main() {\n  vec2 uv = gl_FragCoord.xy / u_resolution.xy;\n  float wave = 0.5 + 0.5 * sin(u_time * 3.0 + uv.x * 10.0);\n  gl_FragColor = vec4(0.1, wave * 0.7, 1.0, 1.0);\n}\n`
+  },
+  {
+    id: 'mshr-h.veriloghdl',
+    name: 'Verilog & FPGA Logic Pack',
+    publisher: 'mshr-h',
+    version: '1.15.4',
+    category: 'ฮาร์ดแวร์',
+    badgeColor: 'bg-rose-700',
+    shortIcon: 'HDL',
+    desc: 'เทมเพลตวงจรดิจิทัล PWM Generator และ UART สำหรับบอร์ด FPGA',
+    actionLabel: 'แทรกโมดูล Verilog PWM',
+    targetLang: 'verilog',
+    defaultFileName: 'pwm_gen.v',
+    snippet: `module pwm_gen (\n    input wire clk,\n    input wire [7:0] duty,\n    output reg pwm_out\n);\n    reg [7:0] cnt = 8'd0;\n    always @(posedge clk) begin\n        cnt <= cnt + 8'd1;\n        pwm_out <= (cnt < duty);\n    end\nendmodule\n`
+  },
+  {
+    id: 'sumneko.lua',
+    name: 'Lua & NodeMCU Embedded',
+    publisher: 'sumneko',
+    version: '3.13.0',
+    category: 'ภาษา',
+    badgeColor: 'bg-indigo-700',
+    shortIcon: 'LUA',
+    desc: 'ชุดคำสั่ง Lua สำหรับควบคุม Wi-Fi และ Timer บนชิป ESP8266/NodeMCU',
+    actionLabel: 'แทรกโค้ด Lua Timer + Wi-Fi',
+    targetLang: 'lua',
+    defaultFileName: 'init.lua',
+    snippet: `wifi.setmode(wifi.STATION)\ntmr.create():alarm(1000, tmr.ALARM_AUTO, function()\n  print("Heap:", node.heap())\nend)\n`
+  },
+  {
+    id: 'dart-code.flutter',
+    name: 'Dart & Flutter Mobile IoT',
+    publisher: 'Dart-Code',
+    version: '3.102.0',
+    category: 'ภาษา',
+    badgeColor: 'bg-sky-500',
+    shortIcon: 'FLT',
+    desc: 'เทมเพลตแอปมือถือ Flutter เชื่อมต่อ WebSocket ควบคุมบอร์ดฮาร์ดแวร์',
+    actionLabel: 'แทรกโค้ด Dart WebSocket Client',
+    targetLang: 'dart',
+    defaultFileName: 'iot_client.dart',
+    snippet: `import 'dart:io';\n\nFuture<void> connectBoard(String url) async {\n  final ws = await WebSocket.connect(url);\n  ws.add('{"pin":2,"value":1}');\n}\n`
+  },
+  {
+    id: 'vscjava.vscode-java-pack',
+    name: 'Java & Spring IoT Gateway',
+    publisher: 'vscjava',
+    version: '0.29.0',
+    category: 'ภาษา',
+    badgeColor: 'bg-red-700',
+    shortIcon: 'JV',
+    desc: 'ชุดคำสั่ง Java Socket & JSON สำหรับรับส่งข้อมูลจากไมโครคอนโทรลเลอร์',
+    actionLabel: 'แทรกคลาส Java Serial/Socket',
+    targetLang: 'java',
+    defaultFileName: 'Gateway.java',
+    snippet: `import java.net.*;\n\npublic class Gateway {\n    public static void main(String[] args) throws Exception {\n        ServerSocket server = new ServerSocket(9000);\n        System.out.println("Listening on 9000");\n    }\n}\n`
+  },
+  {
+    id: 'aether.secret-shield',
+    name: 'Secret & Token Shield Pro',
+    publisher: 'aether-security',
+    version: '1.8.0',
+    category: 'เครื่องมือ',
+    badgeColor: 'bg-amber-600',
+    shortIcon: 'SEC',
+    desc: 'สแกนและซ่อน API Key, รหัสผ่าน Wi-Fi และ GitHub Token ในทุกไฟล์ทันที',
+    actionLabel: 'ซ่อนคีย์ลับทุกไฟล์ทันที',
+    actionType: 'REDACT_SECRETS'
+  },
+  {
+    id: 'aether.singlefile-bundler',
+    name: 'Standalone HTML Web Bundler',
+    publisher: 'aether-official',
+    version: '1.5.0',
+    category: 'เว็บ/UI',
+    badgeColor: 'bg-emerald-600',
+    shortIcon: 'BND',
+    desc: 'รวมไฟล์ HTML/CSS/JS ทั้งหมดเป็นไฟล์เดียวพร้อมนำไปเปิดบนมือถือหรือโฮสต์จริง',
+    actionLabel: 'ดาวน์โหลดไฟล์เว็บ (.html)',
+    actionType: 'EXPORT_HTML'
+  }
+];
+
+// === ศูนย์เชื่อมต่อและตรวจสอบการรับ-ส่งข้อมูลจริง + เปิดแท็บใหม่เชื่อมต่อโค้ด ===
 function SystemConnectHub({
   borderCol = 'border-zinc-800',
   boardId = '',
@@ -85,12 +731,22 @@ function SystemConnectHub({
   setSimRunning,
   previewIframeRef,
   onOpenGithubConnect,
-  onLogTerminal
+  onLogTerminal,
+  externalTabConnected = false,
+  externalTabLastSeen = null,
+  externalTabPingMs = null,
+  onOpenNewTabBridge,
+  onSyncNewTabCode,
+  onPingNewTab,
+  lastNewTabBlobUrl = '',
+  packetFeed = [],
+  onPushPacket,
+  onClearPackets
 }) {
   const hasBoard = Boolean(boardId);
   const boardProfile = hasBoard ? getBoardHardwareProfile(boardId) : null;
 
-  const [channel, setChannel] = useState('none'); // 'none' | 'usb' | 'wifi' | 'bridge'
+  const [channel, setChannel] = useState('none'); // 'none' | 'newtab' | 'usb' | 'wifi' | 'bridge'
   const [hwConnected, setHwConnected] = useState(false);
   const [hwStatusText, setHwStatusText] = useState('ยังไม่ได้เลือกช่องทางเชื่อมต่อ (Default)');
   const [wsEndpoint, setWsEndpoint] = useState('');
@@ -102,20 +758,10 @@ function SystemConnectHub({
   const [bridgeRttMs, setBridgeRttMs] = useState(null);
   const [apiReachable, setApiReachable] = useState(null);
 
-  // บันทึกแพ็กเก็ตที่วิ่งจริงเท่านั้น (เริ่มต้นว่างเปล่า)
-  const [packets, setPackets] = useState([]);
   const [testPin, setTestPin] = useState('');
   const [testValue, setTestValue] = useState('1');
+  const [customMsg, setCustomMsg] = useState('');
 
-  const pushPacket = useCallback((dir, payload) => {
-    const bytes = getByteSize(payload);
-    setPackets((prev) => [
-      { id: Date.now() + Math.random(), time: formatTimeNow(), dir, payload, bytes },
-      ...prev.slice(0, 19)
-    ]);
-  }, []);
-
-  // ปิด WebSocket เมื่อ unmount
   useEffect(() => {
     return () => {
       if (wsSocket) {
@@ -126,7 +772,6 @@ function SystemConnectHub({
     };
   }, [wsSocket]);
 
-  // เชื่อมต่อช่องทางจริง
   const handleConnectChannel = async () => {
     if (hwConnected) {
       if (wsSocket) {
@@ -137,20 +782,27 @@ function SystemConnectHub({
       }
       setHwConnected(false);
       setHwStatusText('ตัดการเชื่อมต่อแล้ว');
-      pushPacket('SYS', 'Disconnected');
+      onPushPacket?.('SYS', 'Disconnected');
       onLogTerminal?.('CONN ตัดการเชื่อมต่อเรียบร้อย');
       return;
     }
 
     if (channel === 'none') {
-      setHwStatusText('กรุณาเลือกช่องทางเชื่อมต่อ (สาย USB / Wi-Fi WebSocket / Virtual Bridge) ก่อน');
+      setHwStatusText('กรุณาเลือกช่องทางเชื่อมต่อ (แท็บใหม่ / สาย USB / Wi-Fi WS / Bridge) ก่อน');
+      return;
+    }
+
+    if (channel === 'newtab') {
+      onOpenNewTabBridge?.();
+      setHwConnected(true);
+      setHwStatusText('เปิดหน้าต่างโค้ดในแท็บใหม่และเชื่อมต่อ BroadcastChannel แล้ว');
       return;
     }
 
     if (channel === 'usb') {
       if (typeof navigator === 'undefined' || !('serial' in navigator)) {
-        setHwStatusText('เบราว์เซอร์นี้ (เช่น Safari บน iPad) ไม่รองรับ WebSerial USB โดยตรง กรุณาใช้ Wi-Fi WebSocket หรือ Virtual Bridge');
-        pushPacket('ERR', 'navigator.serial not supported on this browser');
+        setHwStatusText('เบราว์เซอร์นี้ (เช่น Safari บน iPad) ไม่รองรับ WebSerial USB โดยตรง กรุณาใช้ "แท็บใหม่" หรือ "Wi-Fi WS"');
+        onPushPacket?.('ERR', 'navigator.serial not supported on this browser');
         return;
       }
       try {
@@ -158,18 +810,18 @@ function SystemConnectHub({
         await port.open({ baudRate: 115200 });
         setHwConnected(true);
         setHwStatusText('เชื่อมต่อพอร์ต USB จริงสำเร็จ (115200 baud)');
-        pushPacket('USB RX/TX', 'Serial port opened @ 115200 baud');
+        onPushPacket?.('USB RX/TX', 'Serial port opened @ 115200 baud');
         onLogTerminal?.('USB เชื่อมต่อพอร์ต USB จริงสำเร็จ');
       } catch (err) {
         setHwStatusText(`เชื่อมต่อ USB ไม่สำเร็จ: ${err.message}`);
-        pushPacket('ERR', `USB: ${err.message}`);
+        onPushPacket?.('ERR', `USB: ${err.message}`);
       }
       return;
     }
 
     if (channel === 'wifi') {
       if (!wsEndpoint.trim().startsWith('ws://') && !wsEndpoint.trim().startsWith('wss://')) {
-        setHwStatusText('กรุณากรอกที่อยู่ WebSocket ที่ถูกต้อง เช่น ws://192.168.1.50:81');
+        setHwStatusText('กรุณากรอกที่อยู่ WebSocket จริง เช่น ws://192.168.1.50:81');
         return;
       }
       try {
@@ -179,18 +831,18 @@ function SystemConnectHub({
           setWsSocket(ws);
           setHwConnected(true);
           setHwStatusText(`เชื่อมต่อ WebSocket จริงสำเร็จ (${wsEndpoint})`);
-          pushPacket('WS OPEN', `Connected to ${wsEndpoint}`);
+          onPushPacket?.('WS OPEN', `Connected to ${wsEndpoint}`);
           onLogTerminal?.(`WIFI เชื่อมต่อ ${wsEndpoint} สำเร็จ`);
         };
         ws.onmessage = (ev) => {
           const raw = String(ev.data || '');
-          pushPacket('WS RX ←', raw);
+          onPushPacket?.('WS RX ←', raw);
           onLogTerminal?.(`WS RX: ${raw}`);
         };
         ws.onerror = () => {
           setHwConnected(false);
           setHwStatusText(`ไม่สามารถติดต่อ ${wsEndpoint} ได้ (ตรวจสอบ IP หรือพอร์ตบอร์ด)`);
-          pushPacket('WS ERR', `Failed to reach ${wsEndpoint}`);
+          onPushPacket?.('WS ERR', `Failed to reach ${wsEndpoint}`);
         };
         ws.onclose = () => {
           setHwConnected(false);
@@ -204,21 +856,20 @@ function SystemConnectHub({
 
     if (channel === 'bridge') {
       if (!hasBoard) {
-        setHwStatusText('กรุณาเลือกรุ่นบอร์ดในแท็บ "บอร์ด & กราฟ" ก่อนเปิด Virtual Bridge');
+        setHwStatusText('กรุณาเลือกรุ่นบอร์ดในแท็บ "บอร์ด & กราฟ" ก่อนเปิด Bridge');
         return;
       }
       setHwConnected(true);
-      setHwStatusText(`เปิดท่อ Virtual Bridge เชื่อม ${boardProfile.pcbTitle} ↔ หน้าเว็บแล้ว`);
-      pushPacket('BRIDGE', `Linked ${boardProfile.pcbTitle} (${wiring.length} active pins)`);
+      setHwStatusText(`เปิดท่อ Bridge เชื่อม ${boardProfile.pcbTitle} ↔ หน้าเว็บแล้ว`);
+      onPushPacket?.('BRIDGE', `Linked ${boardProfile.pcbTitle} (${wiring.length} active pins)`);
       onLogTerminal?.(`BRIDGE เชื่อมต่อ ${boardProfile.pcbTitle} เข้ากับหน้าเว็บแล้ว`);
     }
   };
 
-  // ตรวจสอบสถานะจริงทั้งหมด + ยิง Handshake Ping วัดเวลาจริง
   const runRealDiagnostic = useCallback(async () => {
     setChecking(true);
 
-    // 1. ทดสอบ Ping GitHub API จริง
+    // 1. ทดสอบ GitHub API จริง
     const tNet0 = performance.now();
     try {
       const savedToken = localStorage.getItem('aether_gh_token') || '';
@@ -228,14 +879,14 @@ function SystemConnectHub({
       const rtt = Math.max(1, Math.round(performance.now() - tNet0));
       setNetworkRttMs(rtt);
       setApiReachable(res.ok);
-      pushPacket('HTTP GET', `api.github.com -> ${res.status} (${rtt} ms)`);
+      onPushPacket?.('HTTP GET', `api.github.com -> ${res.status} (${rtt} ms)`);
     } catch {
       setNetworkRttMs(null);
       setApiReachable(false);
-      pushPacket('HTTP ERR', 'api.github.com unreachable (Offline)');
+      onPushPacket?.('HTTP ERR', 'api.github.com unreachable');
     }
 
-    // 2. ทดสอบส่งข้อมูลจริงไปยัง Iframe หน้าเว็บ Live (postMessage Handshake)
+    // 2. ทดสอบส่งข้อมูล Iframe ในหน้านี้
     const hasHtml = files.some((f) => f.langId === 'html' || f.name.endsWith('.html'));
     if (hasHtml && previewIframeRef?.current?.contentWindow) {
       const tBr0 = performance.now();
@@ -244,16 +895,18 @@ function SystemConnectHub({
       previewIframeRef.current.contentWindow.postMessage(JSON.parse(payload), '*');
       const brMs = Math.max(1, Math.round(performance.now() - tBr0));
       setBridgeRttMs(brMs);
-      pushPacket('TX → IFRAME', payload);
+      onPushPacket?.('TX → IFRAME', payload);
     } else {
       setBridgeRttMs(null);
     }
 
+    // 3. ทดสอบ Ping ข้ามไปยังแท็บใหม่ด้วย
+    onPingNewTab?.();
+
     setLastCheckTime(formatTimeNow());
     setChecking(false);
-  }, [files, previewIframeRef, pushPacket]);
+  }, [files, previewIframeRef, onPushPacket, onPingNewTab]);
 
-  // ส่งข้อมูลทดสอบจริงจากบอร์ด -> หน้าเว็บ / WebSocket
   const handleSendRealTestPacket = () => {
     if (!hasBoard || testPin === '') return;
     const pinNum = Number(testPin);
@@ -275,19 +928,32 @@ function SystemConnectHub({
     const packetObj = { source: 'aether-board-sim', type: 'SET_PIN', pin: pinNum, value: valNum, ts: Date.now() };
     const packetStr = JSON.stringify(packetObj);
 
+    // ส่งออกไปยัง WebSocket ถ้าเชื่อมต่ออยู่
     if (wsSocket && wsSocket.readyState === WebSocket.OPEN) {
       wsSocket.send(packetStr);
-      pushPacket('WS TX →', packetStr);
+      onPushPacket?.('WS TX →', packetStr);
     }
 
+    // ส่งออกไปยังแท็บใหม่ผ่าน BroadcastChannel
+    try {
+      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      bc.postMessage({
+        source: 'aether-board-sim',
+        type: 'SYNC_STATE',
+        sensors: { [pinNum]: valNum },
+        packet: packetObj,
+        ts: Date.now()
+      });
+      bc.close();
+      onPushPacket?.('TAB TX →', packetStr);
+    } catch {}
+
+    // ส่งออกไปยัง Iframe พรีวิวในหน้า
     if (previewIframeRef?.current?.contentWindow) {
       previewIframeRef.current.contentWindow.postMessage(
         { source: 'aether-board-sim', sensors: { [pinNum]: valNum }, tick: Date.now() },
         '*'
       );
-      pushPacket('BRIDGE TX →', packetStr);
-    } else if (!wsSocket) {
-      pushPacket('LOCAL STATE', `GPIO ${pinNum} = ${valNum} (ยังไม่ได้เปิดหน้าเว็บ Live หรือ WebSocket)`);
     }
 
     if (!simRunning && typeof setSimRunning === 'function') {
@@ -296,34 +962,46 @@ function SystemConnectHub({
     onLogTerminal?.(`TX ส่งค่าจริง GPIO ${pinNum} = ${valNum} (${getByteSize(packetStr)} bytes)`);
   };
 
+  const handleSendCustomMessageToNewTab = (e) => {
+    e.preventDefault();
+    if (!customMsg.trim()) return;
+    const payload = { source: 'aether-board-sim', type: 'CUSTOM_MSG', message: customMsg.trim(), ts: Date.now() };
+    try {
+      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      bc.postMessage(payload);
+      bc.close();
+    } catch {}
+    onPushPacket?.('TAB TX →', JSON.stringify(payload));
+    onLogTerminal?.(`TAB TX: ${customMsg.trim()}`);
+    setCustomMsg('');
+  };
+
   const hasHtmlFile = files.some((f) => f.langId === 'html' || f.name.endsWith('.html'));
   const savedGhToken = typeof localStorage !== 'undefined' ? localStorage.getItem('aether_gh_token') || '' : '';
 
   const diagnosticItems = [
     {
-      status: hasBoard ? (hwConnected ? 'pass' : 'warn') : 'idle',
-      title: '1. สถานะบอร์ดฮาร์ดแวร์',
-      detail: !hasBoard
-        ? 'ยังไม่เลือกบอร์ด (Default) — กรุณาเลือกบอร์ดในแท็บ "บอร์ด & กราฟ"'
-        : hwConnected
-        ? `${boardProfile.pcbTitle} เชื่อมต่อแล้ว (${wiring.length} อุปกรณ์ต่อสาย)`
-        : `เลือก ${boardProfile.pcbTitle} แล้ว แต่ยังไม่ได้กดเชื่อมต่อช่องทางด้านล่าง`
+      status: externalTabConnected ? 'pass' : 'idle',
+      title: '1. การเชื่อมต่อแท็บใหม่ (New Tab Bridge)',
+      detail: externalTabConnected
+        ? `เชื่อมต่อแท็บใหม่สำเร็จ${externalTabPingMs !== null ? ` (${externalTabPingMs} ms)` : ''} • ตอบกลับล่าสุด ${externalTabLastSeen || ''}`
+        : 'ยังไม่เปิดแท็บใหม่ — กดปุ่ม "เปิดระบบโค้ดในแท็บใหม่" ด้านล่าง'
     },
     {
-      status: hasHtmlFile ? (bridgeRttMs !== null ? 'pass' : 'warn') : 'idle',
-      title: '2. การรับ-ส่งข้อมูล บอร์ด ↔ หน้าเว็บ Live',
-      detail: !hasHtmlFile
-        ? 'ยังไม่มีไฟล์ .html ในโปรเจกต์ (ยังไม่มีหน้าเว็บรับข้อมูล)'
-        : bridgeRttMs !== null
-        ? `ส่งข้อมูลถึงหน้าเว็บสำเร็จ (${bridgeRttMs} ms)`
-        : 'มีไฟล์ HTML แล้ว กด "ตรวจสอบการเชื่อมต่อ" เพื่อทดสอบส่งแพ็กเก็ต'
+      status: hasBoard ? (hwConnected ? 'pass' : 'warn') : 'idle',
+      title: '2. สถานะบอร์ดฮาร์ดแวร์',
+      detail: !hasBoard
+        ? 'ยังไม่เลือกบอร์ด (Default) — เลือกได้ในแท็บ "บอร์ด & กราฟ"'
+        : hwConnected
+        ? `${boardProfile.pcbTitle} เชื่อมต่อแล้ว (${wiring.length} อุปกรณ์ต่อสาย)`
+        : `เลือก ${boardProfile.pcbTitle} แล้ว`
     },
     {
       status: apiReachable === null ? 'idle' : apiReachable && savedGhToken ? 'pass' : apiReachable ? 'warn' : 'fail',
       title: '3. เครือข่าย & GitHub API',
       detail:
         apiReachable === null
-          ? 'ยังไม่ได้ทดสอบเครือข่าย (กดปุ่ม "ตรวจสอบการเชื่อมต่อ")'
+          ? 'ยังไม่ได้ทดสอบเครือข่าย (กดปุ่ม "ตรวจสอบ")'
           : apiReachable
           ? `ติดต่อ api.github.com ได้จริง (${networkRttMs} ms) • ${savedGhToken ? 'ผูก Token แล้ว' : 'ยังไม่ใส่ Token'}`
           : 'ไม่สามารถติดต่อเครือข่ายภายนอกได้'
@@ -339,13 +1017,71 @@ function SystemConnectHub({
 
   return (
     <div className="space-y-3">
-      {/* 1. ตรวจสอบการเชื่อมต่อจริง */}
+      {/* 1. การ์ดเปิดระบบโค้ดในแท็บใหม่ & เชื่อมต่อสองทาง */}
+      <div className={`p-2.5 rounded-xl border ${externalTabConnected ? 'border-emerald-500/50 bg-emerald-950/20' : 'border-blue-500/40 bg-blue-950/20'} space-y-2`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-xs font-bold text-zinc-100 flex items-center gap-1.5">
+            <ExternalLink className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span>เปิดโค้ดในแท็บใหม่ & เชื่อมต่อ</span>
+          </div>
+          <span
+            className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${
+              externalTabConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
+            }`}
+          >
+            {externalTabConnected ? 'TAB LINKED' : 'READY'}
+          </span>
+        </div>
+
+        <p className="text-[10px] text-zinc-300 leading-relaxed">
+          เปิดหน้าเว็บ/โค้ดของคุณในแท็บเบราว์เซอร์ใหม่ และรับ-ส่งข้อมูลข้ามแท็บกับบอร์ดและ IDE นี้แบบเรียลไทม์
+        </p>
+
+        <button
+          type="button"
+          onClick={onOpenNewTabBridge}
+          className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          <span>เปิดระบบโค้ดในแท็บใหม่ & เชื่อมต่อ</span>
+        </button>
+
+        {lastNewTabBlobUrl && (
+          <a
+            href={lastNewTabBlobUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block text-center text-[10px] text-blue-300 underline py-0.5"
+          >
+            หากเบราว์เซอร์บล็อกป๊อปอัป กดลิงก์นี้เพื่อเปิดแท็บใหม่โดยตรง
+          </a>
+        )}
+
+        <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+          <button
+            type="button"
+            onClick={onSyncNewTabCode}
+            className={`py-1.5 rounded-lg border ${borderCol} bg-zinc-950 hover:bg-zinc-800 text-[10px] text-zinc-200 font-medium flex items-center justify-center gap-1`}
+          >
+            <RefreshCw className="w-3 h-3 text-emerald-400" /> ซิงค์โค้ดไปแท็บใหม่
+          </button>
+          <button
+            type="button"
+            onClick={onPingNewTab}
+            className={`py-1.5 rounded-lg border ${borderCol} bg-zinc-950 hover:bg-zinc-800 text-[10px] text-zinc-200 font-medium flex items-center justify-center gap-1`}
+          >
+            <Activity className="w-3 h-3 text-amber-400" /> ทดสอบ Ping แท็บใหม่
+          </button>
+        </div>
+      </div>
+
+      {/* 2. ตรวจสอบการเชื่อมต่อจริง */}
       <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
               <ArrowLeftRight className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span>ตรวจสอบการเชื่อมต่อจริง</span>
+              <span>ตรวจสอบสถานะการเชื่อมต่อ</span>
             </div>
             <div className="text-[10px] text-zinc-400 mt-0.5">
               {lastCheckTime ? `ตรวจล่าสุด: ${lastCheckTime}` : 'ยังไม่เคยกดตรวจสอบ (ค่าเริ่มต้น)'}
@@ -355,7 +1091,7 @@ function SystemConnectHub({
             type="button"
             onClick={runRealDiagnostic}
             disabled={checking}
-            className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0"
+            className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0"
           >
             <RefreshCw className={`w-3 h-3 ${checking ? 'animate-spin' : ''}`} />
             {checking ? 'กำลังตรวจ...' : 'ตรวจสอบ'}
@@ -385,12 +1121,12 @@ function SystemConnectHub({
         )}
       </div>
 
-      {/* 2. เลือกช่องทางเชื่อมต่อบอร์ด */}
+      {/* 3. เลือกช่องทางเชื่อมต่อฮาร์ดแวร์ */}
       <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
             <Radio className={`w-3.5 h-3.5 ${hwConnected ? 'text-emerald-400' : 'text-zinc-500'}`} />
-            ช่องทางเชื่อมต่อ
+            ช่องทางเชื่อมต่อฮาร์ดแวร์
           </span>
           <span
             className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
@@ -401,7 +1137,16 @@ function SystemConnectHub({
           </span>
         </div>
 
-        <div className={`grid grid-cols-3 p-0.5 rounded-lg border ${borderCol} bg-zinc-950 text-[10px]`}>
+        <div className={`grid grid-cols-4 p-0.5 rounded-lg border ${borderCol} bg-zinc-950 text-[10px]`}>
+          <button
+            type="button"
+            onClick={() => setChannel('newtab')}
+            className={`py-1.5 rounded-md font-medium flex items-center justify-center gap-1 ${
+              channel === 'newtab' ? 'bg-blue-600 text-white' : 'text-zinc-400'
+            }`}
+          >
+            <ExternalLink className="w-3 h-3" /> แท็บใหม่
+          </button>
           <button
             type="button"
             onClick={() => setChannel('usb')}
@@ -409,7 +1154,7 @@ function SystemConnectHub({
               channel === 'usb' ? 'bg-blue-600 text-white' : 'text-zinc-400'
             }`}
           >
-            <Usb className="w-3 h-3" /> สาย USB
+            <Usb className="w-3 h-3" /> USB
           </button>
           <button
             type="button"
@@ -418,7 +1163,7 @@ function SystemConnectHub({
               channel === 'wifi' ? 'bg-blue-600 text-white' : 'text-zinc-400'
             }`}
           >
-            <Wifi className="w-3 h-3" /> Wi-Fi WS
+            <Wifi className="w-3 h-3" /> Wi-Fi
           </button>
           <button
             type="button"
@@ -457,16 +1202,33 @@ function SystemConnectHub({
         </button>
       </div>
 
-      {/* 3. ทดสอบรับ-ส่งแพ็กเก็ตจริง */}
+      {/* 4. ทดสอบส่งข้อมูลจริง (Packet TX/RX) */}
       <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
         <div className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
           <Activity className="w-3.5 h-3.5 text-amber-400" />
           ทดสอบส่งข้อมูลจริง (Packet TX/RX)
         </div>
 
+        {/* ส่งข้อความ/คำสั่งตรงไปแท็บใหม่ */}
+        <form onSubmit={handleSendCustomMessageToNewTab} className="flex items-center gap-1.5">
+          <input
+            value={customMsg}
+            onChange={(e) => setCustomMsg(e.target.value)}
+            placeholder="ส่งข้อความ/JSON ไปแท็บใหม่..."
+            className={`flex-1 min-w-0 px-2 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
+          />
+          <button
+            type="submit"
+            className="px-2.5 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] shrink-0"
+          >
+            ส่ง
+          </button>
+        </form>
+
+        {/* ส่งค่าขา GPIO */}
         {!hasBoard ? (
           <div className="text-[10px] text-zinc-500 bg-zinc-950/70 p-2 rounded border border-zinc-800">
-            กรุณาเลือกรุ่นบอร์ดในแท็บ "บอร์ด & กราฟ" ก่อนเลือกขา GPIO เพื่อส่งสัญญาณ
+            เลือกรุ่นบอร์ดในแท็บ "บอร์ด & กราฟ" หากต้องการส่งสัญญาณขา GPIO
           </div>
         ) : (
           <div className="flex items-center gap-1.5">
@@ -503,19 +1265,19 @@ function SystemConnectHub({
 
         <div className="rounded-lg border border-zinc-800 bg-[#050608] p-2 max-h-36 overflow-y-auto space-y-1 font-mono text-[10px]">
           <div className="text-zinc-500 flex items-center justify-between pb-1 border-b border-zinc-800/80">
-            <span>REAL PACKET LOG ({packets.length})</span>
-            {packets.length > 0 && (
-              <button type="button" onClick={() => setPackets([])} className="text-zinc-400 hover:text-white">
+            <span>REAL PACKET LOG ({packetFeed.length})</span>
+            {packetFeed.length > 0 && (
+              <button type="button" onClick={onClearPackets} className="text-zinc-400 hover:text-white">
                 ล้าง
               </button>
             )}
           </div>
-          {packets.length === 0 ? (
+          {packetFeed.length === 0 ? (
             <div className="text-zinc-600 py-2 text-center">
               ยังไม่มีการรับ-ส่งข้อมูล (แสดงเฉพาะข้อมูลที่วิ่งจริง)
             </div>
           ) : (
-            packets.map((pkt) => (
+            packetFeed.map((pkt) => (
               <div key={pkt.id} className="flex items-start gap-1.5 leading-snug">
                 <span className="text-zinc-500 shrink-0">[{pkt.time}]</span>
                 <span className="text-blue-400 shrink-0">{pkt.dir}</span>
@@ -533,9 +1295,10 @@ function SystemConnectHub({
 export default function App() {
   // === Layout & Theme State ===
   const [darkMode, setDarkMode] = useState(true);
+  const [editorTheme, setEditorTheme] = useState('default'); // 'default' | 'onedark' | 'dracula' | 'monokai'
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
-  const [leftTab, setLeftTab] = useState('files'); // เริ่มต้นที่ 'ไฟล์งาน' อันแรกสุดเสมอ
+  const [leftTab, setLeftTab] = useState('files');
   const [rightTab, setRightTab] = useState('debug');
   const [bottomTab, setBottomTab] = useState('terminal');
 
@@ -548,13 +1311,47 @@ export default function App() {
   const [intellisenseLevel, setIntellisenseLevel] = useState('ALL');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
-  // === Hardware Board & Wiring State (เริ่มต้นเป็น Default = ยังไม่เลือกบอร์ด และ 0 อุปกรณ์) ===
+  // === VS Code Extensions State (โหลดจาก localStorage) ===
+  const [installedExtMap, setInstalledExtMap] = useState(() => {
+    try {
+      const saved = localStorage.getItem(EXTENSIONS_STORAGE_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {};
+  });
+  const [installingExtId, setInstallingExtId] = useState(null);
+  const [extSearch, setExtSearch] = useState('');
+  const [extCategory, setExtCategory] = useState('ALL');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXTENSIONS_STORAGE_KEY, JSON.stringify(installedExtMap));
+    } catch {}
+  }, [installedExtMap]);
+
+  // === Hardware Board & Wiring State (ค่าเริ่มต้น = ยังไม่เลือกบอร์ด) ===
   const [boardId, setBoardId] = useState('');
   const [wiring, setWiring] = useState([]);
   const [simRunning, setSimRunning] = useState(false);
   const [, setSimTick] = useState(0);
 
-  // === Terminal & Logs (เริ่มต้นสะอาด ไม่เมคตัวเลข) ===
+  // === Cross-Tab Live Bridge State ===
+  const [externalTabConnected, setExternalTabConnected] = useState(false);
+  const [externalTabLastSeen, setExternalTabLastSeen] = useState(null);
+  const [externalTabPingMs, setExternalTabPingMs] = useState(null);
+  const [lastNewTabBlobUrl, setLastNewTabBlobUrl] = useState('');
+  const [packetFeed, setPacketFeed] = useState([]);
+  const lastPingStartRef = useRef(null);
+
+  const pushPacketFeed = useCallback((dir, payload) => {
+    const bytes = getByteSize(payload);
+    setPacketFeed((prev) => [
+      { id: Date.now() + Math.random(), time: formatTimeNow(), dir, payload, bytes },
+      ...prev.slice(0, 24)
+    ]);
+  }, []);
+
+  // === Terminal & Logs ===
   const [terminalLogs, setTerminalLogs] = useState([
     `[${formatTimeNow()}] READY ระบบพร้อมใช้งาน (โหมดเริ่มต้น: ยังไม่ได้สร้างไฟล์และยังไม่ได้เลือกบอร์ด)`
   ]);
@@ -569,6 +1366,7 @@ export default function App() {
   const [showNewModal, setShowNewModal] = useState(false);
   const [newFileName, setNewFileName] = useState('main.cpp');
   const [newFileLang, setNewFileLang] = useState('cpp');
+  const [langSearchQuery, setLangSearchQuery] = useState('');
 
   const [showGithubModal, setShowGithubModal] = useState(false);
   const [ghToken, setGhToken] = useState(() => localStorage.getItem('aether_gh_token') || '');
@@ -609,6 +1407,231 @@ export default function App() {
     terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [terminalLogs]);
 
+  // === สร้างเอกสารสำหรับแท็บใหม่พร้อมสคริปต์เชื่อมต่อ BroadcastChannel สองทาง ===
+  const buildNewTabBridgeDocument = useCallback(() => {
+    const sensorsMap = {};
+    wiring.forEach((w) => {
+      sensorsMap[Number(w.pin)] = Number(w.value || 0);
+    });
+    const hasHtml = files.some((f) => f.langId === 'html' || f.name.endsWith('.html'));
+    const baseHtml = hasHtml
+      ? buildLinkedWebSrcDoc(files, activeHtmlPage, sensorsMap, true)
+      : `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AetherIDE New Tab Live Bridge</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #09090b; color: #f4f4f5; padding: 20px; }
+    .card { max-width: 720px; margin: 0 auto 16px; background: #121216; border: 1px solid #27272a; border-radius: 14px; padding: 16px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button { padding: 8px 14px; border-radius: 8px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+    button.off { background: #dc2626; }
+    button.sec { background: #27272a; }
+    input, select { padding: 8px 10px; border-radius: 8px; border: 1px solid #3f3f46; background: #09090b; color: #fff; font-family: monospace; }
+    pre { background: #050507; border: 1px solid #27272a; border-radius: 10px; padding: 12px; overflow-x: auto; font-size: 12px; color: #a1a1aa; max-height: 220px; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; background: rgba(16,185,129,0.18); color: #34d399; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="row" style="justify-content: space-between;">
+      <strong>AetherIDE — ระบบเชื่อมต่อโค้ดในแท็บใหม่</strong>
+      <span class="badge">CONNECTED TO IDE</span>
+    </div>
+    <p style="font-size: 13px; color: #a1a1aa;">แท็บนี้เชื่อมต่อกับหน้าหลัก AetherIDE ผ่าน BroadcastChannel เรียบร้อยแล้ว สามารถส่งคำสั่ง GPIO หรือข้อความกลับไปที่ IDE ได้ทันที</p>
+    <div class="row">
+      <label style="font-size:12px;">ขา GPIO:</label>
+      <input id="pinInput" type="number" value="2" min="0" max="48" style="width:72px;" />
+      <button onclick="sendPin(1)">ส่ง HIGH (1)</button>
+      <button class="off" onclick="sendPin(0)">ส่ง LOW (0)</button>
+      <button class="sec" onclick="sendPing()">Ping IDE</button>
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <input id="msgInput" placeholder="พิมพ์ข้อความหรือ JSON ส่งกลับไปที่ AetherIDE..." style="flex:1; min-width:200px;" />
+      <button onclick="sendCustom()">ส่งข้อความ</button>
+    </div>
+  </div>
+  <div class="card">
+    <strong style="font-size:13px;">โค้ดล่าสุดจาก IDE (<span id="fileName">${activeFile?.name || 'ยังไม่มีไฟล์'}</span>)</strong>
+    <pre id="codeView">${(activeFile?.content || '// สร้างไฟล์ใน AetherIDE แล้วกด "ซิงค์โค้ดไปแท็บใหม่"').replace(/</g, '&lt;')}</pre>
+  </div>
+  <div class="card">
+    <strong style="font-size:13px;">บันทึกการรับ-ส่งข้อมูลข้ามแท็บ (Live Log)</strong>
+    <pre id="rxLog">พร้อมรับ-ส่งข้อมูล...</pre>
+  </div>
+</body>
+</html>`;
+
+    const bridgeScript = `
+<script>
+(function() {
+  const bc = new BroadcastChannel('${BROADCAST_CHANNEL_NAME}');
+  function logLine(txt) {
+    const el = document.getElementById('rxLog');
+    if (el) el.textContent = '[' + new Date().toLocaleTimeString() + '] ' + txt + '\\n' + el.textContent;
+  }
+  window.aetherSendPin = function(pin, value) {
+    const msg = { source: 'aether-web-bridge', type: 'SET_PIN', pin: Number(pin), value: Number(value), ts: Date.now() };
+    bc.postMessage(msg);
+    if (window.opener) { try { window.opener.postMessage(msg, '*'); } catch(e) {} }
+    logLine('TX -> IDE: GPIO ' + pin + ' = ' + value);
+  };
+  window.sendPin = function(val) {
+    const p = document.getElementById('pinInput')?.value || 2;
+    window.aetherSendPin(p, val);
+  };
+  window.sendCustom = function() {
+    const inp = document.getElementById('msgInput');
+    if (!inp || !inp.value.trim()) return;
+    const msg = { source: 'aether-web-bridge', type: 'CUSTOM_MSG', message: inp.value.trim(), ts: Date.now() };
+    bc.postMessage(msg);
+    logLine('TX -> IDE: ' + inp.value.trim());
+    inp.value = '';
+  };
+  window.sendPing = function() {
+    bc.postMessage({ source: 'aether-web-bridge', type: 'TAB_HELLO', ts: Date.now() });
+    logLine('PING -> IDE');
+  };
+  bc.onmessage = function(ev) {
+    const d = ev.data;
+    if (!d) return;
+    if (d.type === 'PING_FROM_IDE') {
+      bc.postMessage({ source: 'aether-web-bridge', type: 'PONG_FROM_TAB', pingTs: d.ts, ts: Date.now() });
+      logLine('PONG <- ตอบกลับ Ping จาก IDE');
+    } else if (d.type === 'HOT_SYNC_HTML' && d.html) {
+      document.open();
+      document.write(d.html);
+      document.close();
+    } else if (d.type === 'HOT_SYNC_CODE') {
+      const fn = document.getElementById('fileName');
+      const cv = document.getElementById('codeView');
+      if (fn) fn.textContent = d.fileName || 'code';
+      if (cv) cv.textContent = d.code || '';
+      logLine('SYNC <- อัปเดตโค้ดล่าสุดจาก IDE (' + (d.fileName || '') + ')');
+    } else if (d.source === 'aether-board-sim') {
+      window.dispatchEvent(new MessageEvent('message', { data: d }));
+      logLine('RX <- IDE: ' + JSON.stringify(d));
+    }
+  };
+  window.addEventListener('message', function(ev) {
+    if (ev.data && ev.data.source === 'aether-web-bridge') {
+      bc.postMessage(ev.data);
+    }
+  });
+  bc.postMessage({ source: 'aether-web-bridge', type: 'TAB_HELLO', ts: Date.now() });
+})();
+</script>`;
+
+    return baseHtml.includes('</body>')
+      ? baseHtml.replace('</body>', `${bridgeScript}\n</body>`)
+      : `${baseHtml}\n${bridgeScript}`;
+  }, [files, activeHtmlPage, wiring, activeFile]);
+
+  const handleOpenNewTabBridge = useCallback(() => {
+    const fullDoc = buildNewTabBridgeDocument();
+    const blob = new Blob([fullDoc], { type: 'text/html;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(blob);
+    setLastNewTabBlobUrl(blobUrl);
+
+    const win = window.open(blobUrl, '_blank');
+    if (win) {
+      setExternalTabConnected(true);
+      setExternalTabLastSeen(formatTimeNow());
+      pushPacketFeed('TAB OPEN', 'เปิดแท็บใหม่และเชื่อมต่อ BroadcastChannel สำเร็จ');
+      appendLog('TAB เปิดระบบโค้ดในแท็บใหม่และเชื่อมต่อสำเร็จ');
+    } else {
+      pushPacketFeed('TAB LINK', 'สร้างลิงก์แท็บใหม่แล้ว (กดลิงก์เปิดแท็บใหม่หากถูกบล็อกป๊อปอัป)');
+      appendLog('TAB เบราว์เซอร์บล็อกป๊อปอัป กรุณากดลิงก์เปิดแท็บใหม่ในแถบเชื่อมระบบ');
+    }
+  }, [buildNewTabBridgeDocument, pushPacketFeed, appendLog]);
+
+  const handleSyncNewTabCode = useCallback(() => {
+    const hasHtml = files.some((f) => f.langId === 'html' || f.name.endsWith('.html'));
+    try {
+      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      if (hasHtml) {
+        bc.postMessage({
+          source: 'aether-board-sim',
+          type: 'HOT_SYNC_HTML',
+          html: buildNewTabBridgeDocument(),
+          ts: Date.now()
+        });
+      } else {
+        bc.postMessage({
+          source: 'aether-board-sim',
+          type: 'HOT_SYNC_CODE',
+          fileName: activeFile?.name || 'ไม่มีไฟล์',
+          code: activeFile?.content || '',
+          ts: Date.now()
+        });
+      }
+      bc.close();
+      pushPacketFeed('TAB SYNC →', `ซิงค์โค้ดล่าสุด (${activeFile?.name || 'Project'}) ไปแท็บใหม่`);
+      appendLog('TAB ซิงค์โค้ดล่าสุดไปยังแท็บใหม่เรียบร้อย');
+    } catch {}
+  }, [files, activeFile, buildNewTabBridgeDocument, pushPacketFeed, appendLog]);
+
+  const handlePingNewTab = useCallback(() => {
+    const now = performance.now();
+    lastPingStartRef.current = now;
+    try {
+      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      bc.postMessage({ source: 'aether-board-sim', type: 'PING_FROM_IDE', ts: now });
+      bc.close();
+      pushPacketFeed('TAB PING →', 'ส่ง Ping ตรวจสอบแท็บใหม่');
+    } catch {}
+  }, [pushPacketFeed]);
+
+  // รับข้อมูลข้ามแท็บผ่าน BroadcastChannel
+  useEffect(() => {
+    let bc;
+    try {
+      bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      bc.onmessage = (ev) => {
+        const data = ev.data;
+        if (!data || data.source !== 'aether-web-bridge') return;
+
+        setExternalTabConnected(true);
+        setExternalTabLastSeen(formatTimeNow());
+
+        if (data.type === 'TAB_HELLO') {
+          pushPacketFeed('TAB RX ←', 'แท็บใหม่รายงานตัวและเชื่อมต่อสำเร็จ');
+          appendLog('TAB เชื่อมต่อกับแท็บใหม่สำเร็จ (BroadcastChannel)');
+        } else if (data.type === 'PONG_FROM_TAB') {
+          const rtt = lastPingStartRef.current
+            ? Math.max(1, Math.round(performance.now() - lastPingStartRef.current))
+            : 1;
+          setExternalTabPingMs(rtt);
+          pushPacketFeed('TAB PONG ←', `แท็บใหม่ตอบกลับใน ${rtt} ms`);
+        } else if (data.type === 'SET_PIN') {
+          const p = Number(data.pin);
+          const v = Number(data.value);
+          setWiring((prev) => {
+            const exists = prev.some((w) => Number(w.pin) === p);
+            if (exists) {
+              return prev.map((w) => (Number(w.pin) === p ? { ...w, value: v } : w));
+            }
+            return [...prev, { id: `tab_${Date.now()}`, type: 'led', pin: p, label: `GPIO ${p}`, value: v }];
+          });
+          pushPacketFeed('TAB RX ←', `SET_PIN GPIO ${p} = ${v}`);
+          appendLog(`TAB RX ← สั่งขา GPIO ${p} = ${v}`);
+        } else if (data.type === 'CUSTOM_MSG') {
+          pushPacketFeed('TAB RX ←', String(data.message || ''));
+          appendLog(`TAB RX ← ${data.message}`);
+        }
+      };
+    } catch {}
+    return () => {
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
+    };
+  }, [pushPacketFeed, appendLog]);
+
   // โหลดข้อมูลกู้คืนเฉพาะเมื่อมีไฟล์ถูกบันทึกไว้จริง
   useEffect(() => {
     try {
@@ -627,7 +1650,6 @@ export default function App() {
     } catch {}
   }, []);
 
-  // บันทึก Snapshot เฉพาะเมื่อมีไฟล์ในโปรเจกต์
   useEffect(() => {
     if (files.length === 0) return;
     const timer = setTimeout(() => {
@@ -666,35 +1688,27 @@ export default function App() {
     [activeFile]
   );
 
-  // คำนวณคะแนนความปลอดภัยเฉพาะเมื่อมีไฟล์หรือเลือกบอร์ดแล้ว (ถ้ายังว่างอยู่ให้เป็น null ไม่เมคตัวเลข)
   const securityMetrics = useMemo(() => {
-    if (files.length === 0 && !boardId) {
-      return null;
-    }
+    if (files.length === 0 && !boardId) return null;
     const unredactedSecrets = secrets.filter((s) => !s.fileName.startsWith('secrets.'));
     const secretScore = unredactedSecrets.length === 0 ? 100 : Math.max(20, 100 - unredactedSecrets.length * 35);
-
     const allCode = files.map((f) => f.content).join('\n');
     const hasDangerousEval = /\beval\s*\(|document\.write\s*\(|strcpy\s*\(/.test(allCode);
     const injectionScore = hasDangerousEval ? 65 : 100;
-
-    const sandboxScore = 100;
-    const storageScore = files.length > 0 ? 95 : 80;
     const hwScore = pinConflicts.some((c) => c.severity === 'error') ? 60 : 100;
-
-    const total = Math.round((secretScore + injectionScore + sandboxScore + storageScore + hwScore) / 5);
+    const total = Math.round((secretScore + injectionScore + 100 + 95 + hwScore) / 5);
     return {
       total,
       secretScore,
       injectionScore,
-      sandboxScore,
-      storageScore,
+      sandboxScore: 100,
+      storageScore: 95,
       hwScore,
       unredactedCount: unredactedSecrets.length
     };
   }, [secrets, files, boardId, pinConflicts]);
 
-  // === Real Simulation Loop (ทำงานเฉพาะเมื่อมีบอร์ดหรือโค้ดจริง ไม่เมคเลขสุ่ม) ===
+  // === Real Simulation Loop ===
   useEffect(() => {
     if (!simRunning) return;
     if (!boardId && files.length === 0) {
@@ -720,13 +1734,17 @@ export default function App() {
             '*'
           );
         }
+        try {
+          const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+          bc.postMessage({ source: 'aether-board-sim', sensors: sensorsMap, tick: nextTick });
+          bc.close();
+        } catch {}
         return nextTick;
       });
     }, 900);
     return () => clearInterval(interval);
   }, [simRunning, boardId, files, wiring, appendLog]);
 
-  // รับข้อมูลจริงที่ส่งกลับมาจากหน้าเว็บ Live Preview
   useEffect(() => {
     const onMsg = (ev) => {
       if (!ev.data || ev.data.source !== 'aether-web-bridge') return;
@@ -749,7 +1767,6 @@ export default function App() {
     return () => window.removeEventListener('message', onMsg);
   }, [appendLog]);
 
-  // === ปุ่ม รัน / จำลอง (ตรวจสอบความพร้อมจริงก่อนรัน) ===
   const handleToggleRun = () => {
     if (simRunning) {
       setSimRunning(false);
@@ -770,7 +1787,7 @@ export default function App() {
 
   // === File & Editor Operations ===
   const handleCreateFile = (customName, customLang, customContent) => {
-    const langObj = LANGUAGES.find((l) => l.id === (customLang || newFileLang)) || LANGUAGES[0];
+    const langObj = ALL_LANGUAGES.find((l) => l.id === (customLang || newFileLang)) || ALL_LANGUAGES[0];
     const finalName = (customName || newFileName || `file_${files.length + 1}${langObj.ext}`).trim();
     const newId = `file_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const newFile = {
@@ -839,11 +1856,14 @@ export default function App() {
     setFiles((prev) => prev.map((f) => (f.id === next.fileId ? { ...f, content: next.content } : f)));
   };
 
-  const handleInsertSymbol = (sym) => {
-    if (!activeFile) return;
+  const handleInsertSymbol = (sym, fallbackLang = 'cpp', fallbackName = 'main.cpp') => {
+    if (!activeFile) {
+      handleCreateFile(fallbackName, fallbackLang, sym);
+      return;
+    }
     const ta = editorRef.current;
     if (!ta) {
-      handleUpdateFileContent(activeFile.id, activeFile.content + sym);
+      handleUpdateFileContent(activeFile.id, activeFile.content + '\n' + sym);
       return;
     }
     const start = ta.selectionStart ?? activeFile.content.length;
@@ -876,16 +1896,8 @@ export default function App() {
       let next = [...prev];
       if (secretFile) {
         const idx = next.findIndex((f) => f.name === secretFile.name);
-        if (idx >= 0) {
-          next[idx] = { ...next[idx], content: secretFile.content };
-        } else {
-          next.push({
-            id: `sec_${Date.now()}`,
-            name: secretFile.name,
-            langId: secretFile.langId,
-            content: secretFile.content
-          });
-        }
+        if (idx >= 0) next[idx] = { ...next[idx], content: secretFile.content };
+        else next.push({ id: `sec_${Date.now()}`, name: secretFile.name, langId: secretFile.langId, content: secretFile.content });
       }
       if (snippet) {
         const target =
@@ -908,22 +1920,14 @@ export default function App() {
     if (peripheral) {
       setWiring((prev) => [
         ...prev,
-        {
-          id: `peri_${Date.now()}`,
-          type: peripheral.type,
-          pin: Number(peripheral.pin),
-          label: peripheral.label,
-          value: peripheral.value ?? 0
-        }
+        { id: `peri_${Date.now()}`, type: peripheral.type, pin: Number(peripheral.pin), label: peripheral.label, value: peripheral.value ?? 0 }
       ]);
     }
     setFiles((prev) => {
       let next = [...prev];
       if (cppSnippet) {
         const fw = next.find((f) => ['cpp', 'c', 'micropython', 'python'].includes(f.langId));
-        if (fw) {
-          next = next.map((f) => (f.id === fw.id ? { ...f, content: f.content + '\n' + cppSnippet } : f));
-        }
+        if (fw) next = next.map((f) => (f.id === fw.id ? { ...f, content: f.content + '\n' + cppSnippet } : f));
       }
       if (webPageName && webHtml) {
         const existingIdx = next.findIndex((f) => f.name === webPageName);
@@ -1066,6 +2070,131 @@ export default function App() {
     appendLog('EXPORT ดาวน์โหลดไฟล์ aether-live-app.html เรียบร้อย');
   };
 
+  // === VS Code Extensions Handlers (ติดตั้ง / เปิด-ปิด / ถอนการติดตั้ง / ใช้งานจริง) ===
+  const handleInstallExtension = (extId) => {
+    setInstallingExtId(extId);
+    setTimeout(() => {
+      setInstalledExtMap((prev) => ({
+        ...prev,
+        [extId]: { installed: true, enabled: true, installedAt: Date.now() }
+      }));
+      setInstallingExtId(null);
+      const extObj = VSCODE_EXTENSIONS_CATALOG.find((e) => e.id === extId);
+      if (extObj) {
+        appendLog(`EXT ติดตั้งส่วนเสริม "${extObj.name}" (${extObj.version}) สำเร็จ`);
+      }
+    }, 350);
+  };
+
+  const handleToggleExtensionEnabled = (extId) => {
+    setInstalledExtMap((prev) => {
+      const cur = prev[extId];
+      if (!cur) return prev;
+      return { ...prev, [extId]: { ...cur, enabled: !cur.enabled } };
+    });
+  };
+
+  const handleUninstallExtension = (extId) => {
+    setInstalledExtMap((prev) => {
+      const next = { ...prev };
+      delete next[extId];
+      return next;
+    });
+    const extObj = VSCODE_EXTENSIONS_CATALOG.find((e) => e.id === extId);
+    if (extObj) appendLog(`EXT ถอนการติดตั้ง "${extObj.name}" แล้ว`);
+  };
+
+  const handleRunExtensionAction = (ext) => {
+    if (ext.actionType === 'THEME_ONEDARK') {
+      setEditorTheme('onedark');
+      appendLog('THEME เปลี่ยนธีมตัวแก้ไขโค้ดเป็น One Dark Pro');
+      return;
+    }
+    if (ext.actionType === 'THEME_DRACULA') {
+      setEditorTheme('dracula');
+      appendLog('THEME เปลี่ยนธีมตัวแก้ไขโค้ดเป็น Dracula Official');
+      return;
+    }
+    if (ext.actionType === 'THEME_MONOKAI') {
+      setEditorTheme('monokai');
+      appendLog('THEME เปลี่ยนธีมตัวแก้ไขโค้ดเป็น Monokai Pro');
+      return;
+    }
+    if (ext.actionType === 'THEME_DEFAULT') {
+      setEditorTheme('default');
+      appendLog('THEME เปลี่ยนธีมตัวแก้ไขโค้ดเป็น GitHub Dark Default');
+      return;
+    }
+    if (ext.actionType === 'OPEN_NEW_TAB') {
+      handleOpenNewTabBridge();
+      return;
+    }
+    if (ext.actionType === 'REDACT_SECRETS') {
+      if (files.length === 0) {
+        appendLog('NOTICE ยังไม่มีไฟล์ในโปรเจกต์ให้สแกน');
+        return;
+      }
+      setFiles((prev) => redactSecretsInFiles(prev));
+      appendLog('SECURITY ซ่อนคีย์ลับในโค้ดทั้งหมดเรียบร้อย');
+      return;
+    }
+    if (ext.actionType === 'EXPORT_HTML') {
+      if (files.length === 0) {
+        appendLog('NOTICE ยังไม่มีไฟล์ในโปรเจกต์ให้ส่งออก');
+        return;
+      }
+      handleDownloadStandaloneHtml();
+      return;
+    }
+    if (ext.actionType === 'FORMAT_JSON') {
+      if (!activeFile) {
+        appendLog('NOTICE กรุณาเปิดไฟล์ JSON ก่อนจัดเรียง');
+        return;
+      }
+      try {
+        const pretty = JSON.stringify(JSON.parse(activeFile.content), null, 2);
+        handleUpdateFileContent(activeFile.id, pretty);
+        appendLog(`FORMAT จัดเรียงไฟล์ ${activeFile.name} เรียบร้อย`);
+      } catch (err) {
+        appendLog(`JSON ERROR: ${err.message}`);
+      }
+      return;
+    }
+    if (ext.actionType === 'FORMAT_CODE') {
+      if (!activeFile) {
+        appendLog('NOTICE กรุณาเปิดไฟล์โค้ดก่อนจัดรูปแบบ');
+        return;
+      }
+      let indent = 0;
+      const formatted = activeFile.content
+        .split('\n')
+        .map((rawLine) => {
+          const line = rawLine.trim();
+          if (!line) return '';
+          if (line.startsWith('}') || line.startsWith(']') || line.startsWith(')')) {
+            indent = Math.max(0, indent - 1);
+          }
+          const out = '  '.repeat(indent) + line;
+          if (line.endsWith('{') || line.endsWith('[') || line.endsWith('(')) {
+            indent += 1;
+          }
+          return out;
+        })
+        .join('\n');
+      handleUpdateFileContent(activeFile.id, formatted);
+      appendLog(`PRETTIER จัดรูปแบบโค้ด ${activeFile.name} เรียบร้อย`);
+      return;
+    }
+    if (ext.snippet) {
+      if (!activeFile) {
+        handleCreateFile(ext.defaultFileName || 'main.cpp', ext.targetLang || 'cpp', ext.snippet);
+      } else {
+        handleInsertSymbol('\n' + ext.snippet, ext.targetLang, ext.defaultFileName);
+        appendLog(`EXT แทรกชุดคำสั่งจาก "${ext.name}" ลงใน ${activeFile.name}`);
+      }
+    }
+  };
+
   const handleTerminalCommand = (e) => {
     e.preventDefault();
     const cmd = terminalInput.trim();
@@ -1075,7 +2204,7 @@ export default function App() {
 
     const lower = cmd.toLowerCase();
     if (lower === 'help') {
-      appendLog('คำสั่งที่ใช้ได้: help, run, stop, status, pins, scan, clear');
+      appendLog('คำสั่งที่ใช้ได้: help, run, stop, status, pins, newtab, clear');
     } else if (lower === 'clear') {
       setTerminalLogs([]);
     } else if (lower === 'run') {
@@ -1083,6 +2212,8 @@ export default function App() {
     } else if (lower === 'stop') {
       setSimRunning(false);
       appendLog('STOP หยุดการทำงาน');
+    } else if (lower === 'newtab') {
+      handleOpenNewTabBridge();
     } else if (lower === 'pins') {
       if (!boardId) appendLog('PINS ยังไม่ได้เลือกรุ่นบอร์ด');
       else if (wiring.length === 0) appendLog('PINS ยังไม่มีอุปกรณ์ต่อสายบนบอร์ด');
@@ -1090,9 +2221,7 @@ export default function App() {
     } else if (lower === 'status') {
       const bName = boardId ? getBoardHardwareProfile(boardId).pcbTitle : 'ยังไม่เลือกบอร์ด';
       const totalBytes = files.reduce((s, f) => s + getByteSize(f.content), 0);
-      appendLog(`STATUS บอร์ด: ${bName} | ไฟล์: ${files.length} (${totalBytes} bytes) | อุปกรณ์: ${wiring.length}`);
-    } else if (lower === 'scan') {
-      appendLog(`SCAN พบจุดแจ้งเตือนโค้ด ${diagnostics.length} จุด | คีย์ลับ ${secrets.length} จุด`);
+      appendLog(`STATUS บอร์ด: ${bName} | ไฟล์: ${files.length} (${totalBytes} bytes) | แท็บใหม่: ${externalTabConnected ? 'เชื่อมต่อแล้ว' : 'ยังไม่เปิด'}`);
     } else {
       appendLog(`ไม่รู้จักคำสั่ง "${cmd}" (พิมพ์ help เพื่อดูรายการคำสั่ง)`);
     }
@@ -1117,9 +2246,54 @@ export default function App() {
     return list.filter((item) => item.level === intellisenseLevel);
   }, [activeFile?.langId, intellisenseLevel]);
 
+  const filteredExtensions = useMemo(() => {
+    return VSCODE_EXTENSIONS_CATALOG.filter((ext) => {
+      const isInstalled = Boolean(installedExtMap[ext.id]?.installed);
+      if (extCategory === 'INSTALLED' && !isInstalled) return false;
+      if (extCategory !== 'ALL' && extCategory !== 'INSTALLED' && ext.category !== extCategory) return false;
+      if (extSearch.trim()) {
+        const q = extSearch.toLowerCase();
+        return (
+          ext.name.toLowerCase().includes(q) ||
+          ext.publisher.toLowerCase().includes(q) ||
+          ext.desc.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [extCategory, extSearch, installedExtMap]);
+
+  const installedCount = Object.values(installedExtMap).filter((v) => v?.installed).length;
+
+  const groupedLanguages = useMemo(() => {
+    const q = langSearchQuery.trim().toLowerCase();
+    const list = q
+      ? ALL_LANGUAGES.filter(
+          (l) =>
+            l.name.toLowerCase().includes(q) ||
+            l.ext.toLowerCase().includes(q) ||
+            (l.category || '').toLowerCase().includes(q)
+        )
+      : ALL_LANGUAGES;
+    const groups = {};
+    list.forEach((l) => {
+      const cat = l.category || 'อื่นๆ';
+      if (!groups[cat]) groups[cat] = [];
+      groups[cat].push(l);
+    });
+    return groups;
+  }, [langSearchQuery]);
+
+  const editorColorClass = useMemo(() => {
+    if (!darkMode) return 'bg-white text-zinc-900';
+    if (editorTheme === 'onedark') return 'bg-[#282c34] text-[#abb2bf]';
+    if (editorTheme === 'dracula') return 'bg-[#282a36] text-[#f8f8f2]';
+    if (editorTheme === 'monokai') return 'bg-[#272822] text-[#f8f8f2]';
+    return 'bg-[#09090b] text-zinc-100';
+  }, [darkMode, editorTheme]);
+
   return (
     <div className={`h-screen w-screen overflow-hidden flex flex-col ${darkMode ? 'bg-[#09090b] text-zinc-100' : 'bg-zinc-100 text-zinc-900'}`}>
-      {/* แถบกู้คืนข้อมูลแสดงเฉพาะเมื่อมีไฟล์บันทึกไว้จริง */}
       {showRecoveryBanner && recoverySnapshot && (
         <div className="bg-amber-950/80 border-b border-amber-500/40 px-3 py-1 flex items-center justify-between text-[11px] text-amber-200 shrink-0">
           <span>พบข้อมูลโปรเจกต์ที่บันทึกไว้ก่อนหน้า ({recoverySnapshot.files?.length || 0} ไฟล์)</span>
@@ -1261,13 +2435,12 @@ export default function App() {
         {/* LEFT SIDEBAR */}
         {leftOpen && (
           <aside className={`w-72 md:w-80 border-r ${borderCol} ${darkMode ? 'bg-[#0c0c0f]' : 'bg-zinc-50'} flex flex-col shrink-0`}>
-            {/* แท็บซ้าย: 'ไฟล์งาน' อยู่อันแรกสุด */}
             <div className={`grid grid-cols-4 border-b ${borderCol} text-[10px] shrink-0`}>
               {[
                 { id: 'files', icon: Files, label: 'ไฟล์งาน' },
                 { id: 'flasher', icon: Cpu, label: 'บอร์ด & กราฟ' },
-                { id: 'pipeline', icon: GitBranch, label: 'เชื่อมระบบ' },
-                { id: 'ext', icon: Puzzle, label: 'ส่วนเสริม' }
+                { id: 'pipeline', icon: GitBranch, label: 'เชื่อมระบบ', dot: externalTabConnected },
+                { id: 'ext', icon: Puzzle, label: 'ส่วนเสริม', badge: installedCount }
               ].map((item) => {
                 const IconComp = item.icon;
                 const active = leftTab === item.id;
@@ -1276,13 +2449,23 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => setLeftTab(item.id)}
-                    className={`py-2 flex flex-col items-center gap-1 border-b-2 transition ${
+                    className={`py-2 flex flex-col items-center gap-1 border-b-2 transition relative ${
                       active
                         ? 'border-blue-500 text-blue-400 bg-blue-500/5 font-semibold'
                         : 'border-transparent text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    <IconComp className="w-3.5 h-3.5" />
+                    <div className="relative">
+                      <IconComp className="w-3.5 h-3.5" />
+                      {item.dot && (
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 absolute -top-0.5 -right-1.5" />
+                      )}
+                      {item.badge > 0 && (
+                        <span className="px-1 rounded-full bg-blue-600 text-white text-[8px] font-mono absolute -top-1.5 -right-3">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
                     <span>{item.label}</span>
                   </button>
                 );
@@ -1290,7 +2473,7 @@ export default function App() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
-              {/* TAB 1: ไฟล์งาน (ค่าเริ่มต้น: ว่างเปล่า รอผู้ใช้สร้าง) */}
+              {/* TAB 1: ไฟล์งาน */}
               {leftTab === 'files' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
@@ -1300,7 +2483,7 @@ export default function App() {
                       onClick={() => setShowNewModal(true)}
                       className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold flex items-center gap-1"
                     >
-                      <Plus className="w-3 h-3" /> สร้างไฟล์ / Kit
+                      <Plus className="w-3 h-3" /> สร้างไฟล์ ({ALL_LANGUAGES.length} ภาษา)
                     </button>
                   </div>
 
@@ -1312,7 +2495,7 @@ export default function App() {
                         onClick={() => setShowNewModal(true)}
                         className="w-full py-1.5 rounded-lg bg-zinc-100 text-zinc-950 font-semibold text-xs"
                       >
-                        + สร้างไฟล์ใหม่ / เลือก Starter Kit
+                        + สร้างไฟล์ใหม่ ({ALL_LANGUAGES.length} ภาษา) / Starter Kit
                       </button>
                     </div>
                   ) : (
@@ -1377,7 +2560,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* TAB 2: บอร์ด & กราฟ (ค่าเริ่มต้น: ยังไม่เลือกบอร์ด) */}
+              {/* TAB 2: บอร์ด & กราฟ */}
               {leftTab === 'flasher' && (
                 <>
                   {!boardId ? (
@@ -1444,7 +2627,7 @@ export default function App() {
                 </>
               )}
 
-              {/* TAB 3: เชื่อมระบบ */}
+              {/* TAB 3: เชื่อมระบบ (เปิดแท็บใหม่ + เชื่อมต่อ) */}
               {leftTab === 'pipeline' && (
                 <SystemConnectHub
                   borderCol={borderCol}
@@ -1457,14 +2640,168 @@ export default function App() {
                   previewIframeRef={previewIframeRef}
                   onOpenGithubConnect={() => setShowGithubModal(true)}
                   onLogTerminal={(msg) => appendLog(msg)}
+                  externalTabConnected={externalTabConnected}
+                  externalTabLastSeen={externalTabLastSeen}
+                  externalTabPingMs={externalTabPingMs}
+                  onOpenNewTabBridge={handleOpenNewTabBridge}
+                  onSyncNewTabCode={handleSyncNewTabCode}
+                  onPingNewTab={handlePingNewTab}
+                  lastNewTabBlobUrl={lastNewTabBlobUrl}
+                  packetFeed={packetFeed}
+                  onPushPacket={pushPacketFeed}
+                  onClearPackets={() => setPacketFeed([])}
                 />
               )}
 
-              {/* TAB 4: ส่วนเสริม */}
+              {/* TAB 4: ส่วนเสริมสไตล์ VS Code (Extension Marketplace) */}
               {leftTab === 'ext' && (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold text-zinc-100 flex items-center gap-1.5">
+                      <Package className="w-3.5 h-3.5 text-blue-400" />
+                      <span>EXTENSIONS MARKETPLACE</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-zinc-400">
+                      ติดตั้งแล้ว {installedCount}/{VSCODE_EXTENSIONS_CATALOG.length}
+                    </span>
+                  </div>
+
+                  {/* ช่องค้นหาส่วนเสริมเหมือน VS Code */}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2" />
+                    <input
+                      value={extSearch}
+                      onChange={(e) => setExtSearch(e.target.value)}
+                      placeholder="ค้นหาส่วนเสริม (Prettier, ESP32, Python, Theme...)"
+                      className={`w-full pl-8 pr-2.5 py-1.5 rounded-lg border ${borderCol} bg-zinc-950 text-[11px] text-zinc-100`}
+                    />
+                  </div>
+
+                  {/* แถบหมวดหมู่ */}
+                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5 text-[10px]">
+                    {[
+                      { id: 'ALL', label: 'ทั้งหมด' },
+                      { id: 'INSTALLED', label: `ติดตั้งแล้ว (${installedCount})` },
+                      { id: 'ฮาร์ดแวร์', label: 'ฮาร์ดแวร์' },
+                      { id: 'ภาษา', label: 'ภาษา' },
+                      { id: 'เว็บ/UI', label: 'เว็บ/UI' },
+                      { id: 'ธีม', label: 'ธีม' },
+                      { id: 'เครื่องมือ', label: 'เครื่องมือ' }
+                    ].map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setExtCategory(cat.id)}
+                        className={`px-2 py-1 rounded-md shrink-0 font-medium ${
+                          extCategory === cat.id
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* รายการส่วนเสริม 24 ตัว */}
+                  <div className="space-y-2">
+                    {filteredExtensions.length === 0 ? (
+                      <div className="text-center text-[11px] text-zinc-500 py-4">
+                        ไม่พบส่วนเสริมที่ค้นหา
+                      </div>
+                    ) : (
+                      filteredExtensions.map((ext) => {
+                        const state = installedExtMap[ext.id];
+                        const isInstalled = Boolean(state?.installed);
+                        const isEnabled = Boolean(state?.enabled);
+                        const isInstalling = installingExtId === ext.id;
+
+                        return (
+                          <div
+                            key={ext.id}
+                            className={`p-2.5 rounded-xl border ${
+                              isInstalled && isEnabled ? 'border-blue-500/40 bg-zinc-900/80' : `${borderCol} bg-zinc-900/40`
+                            } space-y-2`}
+                          >
+                            <div className="flex items-start gap-2">
+                              <div
+                                className={`w-8 h-8 rounded-lg ${ext.badgeColor} text-white font-mono font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5`}
+                              >
+                                {ext.shortIcon}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="text-[11px] font-bold text-zinc-100 truncate">{ext.name}</span>
+                                  <span className="text-[9px] font-mono text-zinc-500 shrink-0">v{ext.version}</span>
+                                </div>
+                                <div className="text-[10px] text-zinc-400 truncate">
+                                  {ext.publisher} • <span className="text-blue-400">{ext.category}</span>
+                                </div>
+                                <p className="text-[10px] text-zinc-300 leading-snug mt-1">{ext.desc}</p>
+                              </div>
+                            </div>
+
+                            {/* ปุ่มควบคุมแบบ VS Code: ติดตั้ง / เปิด-ปิด / ใช้งานทันที / ถอนการติดตั้ง */}
+                            {!isInstalled ? (
+                              <button
+                                type="button"
+                                disabled={isInstalling}
+                                onClick={() => handleInstallExtension(ext.id)}
+                                className="w-full py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white font-semibold text-[11px] flex items-center justify-center gap-1"
+                              >
+                                {isInstalling ? (
+                                  <>
+                                    <RefreshCw className="w-3 h-3 animate-spin" /> กำลังดาวน์โหลด & ติดตั้ง...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Download className="w-3 h-3" /> ติดตั้งส่วนเสริม (Install)
+                                  </>
+                                )}
+                              </button>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {isEnabled && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRunExtensionAction(ext)}
+                                    className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center justify-center gap-1"
+                                  >
+                                    <Sparkles className="w-3 h-3" /> {ext.actionLabel}
+                                  </button>
+                                )}
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleExtensionEnabled(ext.id)}
+                                    className={`flex-1 py-1 rounded border text-[10px] font-medium flex items-center justify-center gap-1 ${
+                                      isEnabled
+                                        ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300'
+                                        : 'border-zinc-700 bg-zinc-950 text-zinc-400'
+                                    }`}
+                                  >
+                                    <Check className="w-3 h-3" /> {isEnabled ? 'เปิดใช้งานอยู่' : 'ปิดใช้งานอยู่'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUninstallExtension(ext.id)}
+                                    className="px-2.5 py-1 rounded border border-zinc-800 bg-zinc-950 hover:border-red-500/50 hover:text-red-300 text-zinc-400 text-[10px]"
+                                    title="ถอนการติดตั้ง"
+                                  >
+                                    ลบ
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* แถบแทรกโค้ดด่วน IntelliSense */}
                   <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/50 space-y-2`}>
-                    <div className="text-xs font-semibold text-blue-400">ระดับคำแนะนำโค้ด (IntelliSense)</div>
+                    <div className="text-[11px] font-semibold text-blue-400">คำสั่งด่วน IntelliSense (แทรกทันที)</div>
                     <div className="grid grid-cols-4 gap-1 text-[10px]">
                       {['ALL', 'BASIC', 'MID', 'ADV'].map((lvl) => (
                         <button
@@ -1479,42 +2816,19 @@ export default function App() {
                         </button>
                       ))}
                     </div>
-                    <div className="space-y-1 max-h-56 overflow-y-auto">
+                    <div className="space-y-1 max-h-40 overflow-y-auto">
                       {filteredCatalog.map((item, idx) => (
                         <button
                           key={idx}
                           type="button"
                           onClick={() => handleInsertSymbol(item.insert)}
-                          className={`w-full p-2 rounded border ${borderCol} bg-zinc-950/80 hover:border-blue-500 text-left`}
+                          className={`w-full p-1.5 rounded border ${borderCol} bg-zinc-950/80 hover:border-blue-500 text-left`}
                         >
-                          <div className="font-mono text-[11px] text-emerald-400 truncate">{item.label}</div>
-                          <div className="text-[10px] text-zinc-400">{item.detail}</div>
+                          <div className="font-mono text-[10px] text-emerald-400 truncate">{item.label}</div>
+                          <div className="text-[9px] text-zinc-400">{item.detail}</div>
                         </button>
                       ))}
                     </div>
-                  </div>
-
-                  <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/50 space-y-2`}>
-                    <div className="text-xs font-semibold text-amber-400">เครื่องมือความปลอดภัย & ส่งออก</div>
-                    <button
-                      type="button"
-                      disabled={files.length === 0}
-                      onClick={() => {
-                        setFiles((prev) => redactSecretsInFiles(prev));
-                        appendLog('SECURITY ซ่อนคีย์ลับและรหัสผ่านในโค้ดทั้งหมดแล้ว');
-                      }}
-                      className="w-full py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 disabled:opacity-40 text-amber-300 text-xs font-semibold"
-                    >
-                      ซ่อนคีย์ลับในโค้ดอัตโนมัติ
-                    </button>
-                    <button
-                      type="button"
-                      disabled={files.length === 0}
-                      onClick={handleDownloadStandaloneHtml}
-                      className={`w-full py-1.5 rounded-lg border ${borderCol} bg-zinc-950 hover:bg-zinc-800 disabled:opacity-40 text-xs flex items-center justify-center gap-1.5`}
-                    >
-                      <Download className="w-3.5 h-3.5" /> ดาวน์โหลดเว็บไฟล์เดียว (.html)
-                    </button>
                   </div>
                 </div>
               )}
@@ -1571,7 +2885,7 @@ export default function App() {
                 </div>
                 <h2 className="text-sm font-bold text-zinc-100">AetherIDE Visual PCB & Real Online Web</h2>
                 <p className="text-xs text-zinc-400 max-w-md leading-relaxed">
-                  เริ่มต้นด้วยการสร้างไฟล์ใหม่ โหลดชุดโปรเจกต์สำเร็จรูป หรือเลือกรุ่นบอร์ดในแท็บ "บอร์ด & กราฟ"
+                  รองรับ {ALL_LANGUAGES.length} ภาษาเขียนโปรแกรม, ระบบส่วนเสริมแบบ VS Code และเชื่อมต่อโค้ดข้ามแท็บแบบเรียลไทม์
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   <button
@@ -1579,17 +2893,17 @@ export default function App() {
                     onClick={() => setShowNewModal(true)}
                     className="px-3.5 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs"
                   >
-                    + สร้างไฟล์ / Starter Kit
+                    + สร้างไฟล์ ({ALL_LANGUAGES.length} ภาษา) / Starter Kit
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setLeftOpen(true);
-                      setLeftTab('flasher');
+                      setLeftTab('ext');
                     }}
                     className="px-3.5 py-2 rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold text-xs"
                   >
-                    เลือกรุ่นบอร์ด
+                    เปิดส่วนเสริม (VS Code)
                   </button>
                 </div>
               </div>
@@ -1618,9 +2932,7 @@ export default function App() {
                     }
                   }}
                   spellCheck={false}
-                  className={`flex-1 p-3 font-mono text-xs leading-5 resize-none outline-none ${
-                    darkMode ? 'bg-[#09090b] text-zinc-100' : 'bg-white text-zinc-900'
-                  }`}
+                  className={`flex-1 p-3 font-mono text-xs leading-5 resize-none outline-none ${editorColorClass}`}
                 />
 
                 {showSuggestions && filteredCatalog.length > 0 && (
@@ -1707,9 +3019,14 @@ export default function App() {
                     ))}
                   </select>
                 )}
-                <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 font-mono text-[10px] text-zinc-500">
-                  {files.length > 0 ? `${files.length} ไฟล์` : 'ว่างเปล่า'}
-                </span>
+                <button
+                  type="button"
+                  onClick={handleOpenNewTabBridge}
+                  className="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-300 hover:bg-blue-600/30 font-mono text-[10px] flex items-center gap-1"
+                  title="เปิดในแท็บใหม่"
+                >
+                  <ExternalLink className="w-2.5 h-2.5" /> แท็บใหม่
+                </button>
               </div>
             </div>
 
@@ -1728,7 +3045,7 @@ export default function App() {
                   <input
                     value={terminalInput}
                     onChange={(e) => setTerminalInput(e.target.value)}
-                    placeholder="พิมพ์คำสั่งจริง (help, run, stop, status, pins, clear)..."
+                    placeholder="พิมพ์คำสั่งจริง (help, run, stop, status, pins, newtab, clear)..."
                     className="flex-1 bg-transparent outline-none font-mono text-[11px] text-zinc-100"
                   />
                 </form>
@@ -1737,7 +3054,7 @@ export default function App() {
               <div className="flex-1 bg-zinc-950 relative overflow-hidden">
                 {htmlPages.length === 0 ? (
                   <div className="h-full flex items-center justify-center text-xs text-zinc-500 p-4 text-center">
-                    ยังไม่มีไฟล์ .html ในโปรเจกต์ — สร้างไฟล์ .html หรือเลือก Starter Kit เพื่อแสดงหน้าเว็บจริง
+                    ยังไม่มีไฟล์ .html ในโปรเจกต์ — สร้างไฟล์ HTML5 หรือเลือก Starter Kit เพื่อแสดงหน้าเว็บจริง
                   </div>
                 ) : (
                   <iframe
@@ -1872,31 +3189,11 @@ export default function App() {
                       {securityViewMode === 'split' && (
                         <div className="space-y-2">
                           {[
-                            {
-                              title: '1. ความปลอดภัยของคีย์ลับและรหัสผ่าน',
-                              score: securityMetrics.secretScore,
-                              desc: 'ตรวจจับ Token หรือ API Key ที่หลุดอยู่ในไฟล์โค้ดก่อนส่งขึ้น GitHub'
-                            },
-                            {
-                              title: '2. การป้องกันการฉีดโค้ดและบัฟเฟอร์ล้น',
-                              score: securityMetrics.injectionScore,
-                              desc: 'สแกนคำสั่งเสี่ยง เช่น eval(), document.write(), strcpy() ในโค้ดจริง'
-                            },
-                            {
-                              title: '3. แซนด์บ็อกซ์พรีวิว & DOM',
-                              score: securityMetrics.sandboxScore,
-                              desc: 'พรีวิวเว็บแยกสิทธิ์ Iframe Opaque Origin ออกจากข้อมูลหลัก'
-                            },
-                            {
-                              title: '4. ความสมบูรณ์ของพื้นที่จัดเก็บ',
-                              score: securityMetrics.storageScore,
-                              desc: 'เข้ารหัสข้อมูลสำรองบนเครื่องด้วย AES-GCM'
-                            },
-                            {
-                              title: '5. ความปลอดภัยขา GPIO ฮาร์ดแวร์',
-                              score: securityMetrics.hwScore,
-                              desc: 'ตรวจสอบขาต้องห้ามและขา Input-Only ของบอร์ดที่เลือก'
-                            }
+                            { title: '1. ความปลอดภัยของคีย์ลับและรหัสผ่าน', score: securityMetrics.secretScore, desc: 'ตรวจจับ Token หรือ API Key ที่หลุดอยู่ในไฟล์โค้ดก่อนส่งขึ้น GitHub' },
+                            { title: '2. การป้องกันการฉีดโค้ดและบัฟเฟอร์ล้น', score: securityMetrics.injectionScore, desc: 'สแกนคำสั่งเสี่ยง เช่น eval(), document.write(), strcpy() ในโค้ดจริง' },
+                            { title: '3. แซนด์บ็อกซ์พรีวิว & DOM', score: securityMetrics.sandboxScore, desc: 'พรีวิวเว็บแยกสิทธิ์ Iframe Opaque Origin ออกจากข้อมูลหลัก' },
+                            { title: '4. ความสมบูรณ์ของพื้นที่จัดเก็บ', score: securityMetrics.storageScore, desc: 'เข้ารหัสข้อมูลสำรองบนเครื่องด้วย AES-GCM' },
+                            { title: '5. ความปลอดภัยขา GPIO ฮาร์ดแวร์', score: securityMetrics.hwScore, desc: 'ตรวจสอบขาต้องห้ามและขา Input-Only ของบอร์ดที่เลือก' }
                           ].map((pillar, i) => (
                             <div key={i} className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/50 space-y-1`}>
                               <div className="flex items-start justify-between gap-2">
@@ -2024,40 +3321,57 @@ export default function App() {
         )}
       </div>
 
-      {/* === MODAL 1: CREATE FILE / STARTER KIT === */}
+      {/* === MODAL 1: CREATE FILE (42 LANGUAGES) / STARTER KIT === */}
       {showNewModal && (
         <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-          <div className={`w-full max-w-md rounded-2xl border ${borderCol} bg-zinc-950 p-4 space-y-4 shadow-2xl`}>
+          <div className={`w-full max-w-lg rounded-2xl border ${borderCol} bg-zinc-950 p-4 space-y-3 shadow-2xl max-h-[88vh] overflow-y-auto`}>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-100">สร้างไฟล์ใหม่ หรือ โหลด Starter Kit</h3>
+              <h3 className="text-sm font-bold text-zinc-100">
+                สร้างไฟล์ใหม่ ({ALL_LANGUAGES.length} ภาษา) หรือ โหลด Starter Kit
+              </h3>
               <button type="button" onClick={() => setShowNewModal(false)} className="text-zinc-400 hover:text-white">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-blue-400">1. สร้างไฟล์เปล่า</div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="text-xs font-semibold text-blue-400">1. เลือกภาษาเขียนโปรแกรม ({ALL_LANGUAGES.length} ภาษา)</div>
+
+              <input
+                value={langSearchQuery}
+                onChange={(e) => setLangSearchQuery(e.target.value)}
+                placeholder="ค้นหาภาษา เช่น Rust, Go, TypeScript, SQL, Verilog, Swift, PHP..."
+                className={`w-full px-3 py-1.5 rounded-lg border ${borderCol} bg-zinc-900 text-xs`}
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select
                   value={newFileLang}
                   onChange={(e) => {
-                    const lang = LANGUAGES.find((l) => l.id === e.target.value);
+                    const lang = ALL_LANGUAGES.find((l) => l.id === e.target.value);
                     setNewFileLang(e.target.value);
                     if (lang) setNewFileName(`main${lang.ext}`);
                   }}
                   className={`px-2.5 py-2 rounded-lg border ${borderCol} bg-zinc-900 text-xs`}
                 >
-                  {LANGUAGES.map((l) => (
-                    <option key={l.id} value={l.id}>{l.name}</option>
+                  {Object.entries(groupedLanguages).map(([cat, list]) => (
+                    <optgroup key={cat} label={cat}>
+                      {list.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name} ({l.ext})
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
                 <input
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
-                  placeholder="ชื่อไฟล์ เช่น main.cpp"
+                  placeholder="ชื่อไฟล์ เช่น main.rs"
                   className={`px-2.5 py-2 rounded-lg border ${borderCol} bg-zinc-900 font-mono text-xs`}
                 />
               </div>
+
               <button
                 type="button"
                 onClick={() => handleCreateFile()}
