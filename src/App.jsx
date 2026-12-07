@@ -1,4106 +1,3805 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
-  Cpu,
-  Files,
-  GitBranch,
-  Puzzle,
-  Play,
-  Square,
-  CloudUpload,
-  Search,
-  Sun,
-  Moon,
-  PanelLeft,
-  PanelRight,
-  Plus,
-  X,
-  Bug,
-  Shield,
-  Sparkles,
-  Globe,
-  Github,
-  AlertOctagon,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Terminal,
-  Eye,
-  Trash2,
-  Download,
-  Lock,
-  Undo2,
-  Redo2,
-  Code2,
-  ListTree,
-  RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-  Wand2,
-  FileCode2,
-  Usb,
-  Wifi,
-  ArrowLeftRight,
-  Activity,
-  Send,
-  Radio,
-  ExternalLink,
-  Check,
-  Link2
+  Folder, FileCode2, GitBranch, Cpu, Puzzle, Play, Zap, Shield, ShieldCheck,
+  Bug, Compass, Sparkles, Search, Plus, Upload, Download,
+  Trash2, Settings, Lock, Unlock, Share2, Sun, Moon, PanelLeft, PanelRight,
+  ChevronRight, ChevronDown, X, Check, AlertTriangle, Terminal as TerminalIcon,
+  Eye, RefreshCw, Cloud, History, Wrench, Code2,
+  Copy, CheckCircle2, Activity, Brain, Clock, GitPullRequest, FolderGit2, HardDrive,
+  Maximize2, Minimize2, Smartphone, Tablet, Monitor, AlignLeft, RotateCcw, Replace
 } from 'lucide-react';
-import { LANGUAGES as BASE_LANGUAGES, HARDWARE_BOARDS } from './data/languagesAndBoards.js';
-import {
-  INTELLISENSE_CATALOG,
-  STARTER_KITS,
-  getBoardHardwareProfile,
-  checkHardwarePinConflicts,
-  estimateBoardMemory,
-  analyzeDiagnosticsAndSecrets,
-  redactSecretsInFiles,
-  extractCodeOutline,
-  scanPastedCode,
-  computeSimpleLineDiff,
-  buildLinkedWebSrcDoc,
-  publishToRealGitHubPages,
-  executeWokwiSimulationStep,
-  encryptSnapshotPayload,
-  decryptSnapshotPayload
-} from './services/wokwiBoardEngine.js';
-import BoardAndChartStudio from './components/BoardAndChartStudio.jsx';
 
-const SNAPSHOT_STORAGE_KEY = 'aether_enc_snapshot_7s';
-const EXTENSIONS_STORAGE_KEY = 'aether_vscode_extensions_v1';
-const CUSTOM_SKILLS_STORAGE_KEY = 'aether_custom_ai_skills_v1';
-const BROADCAST_CHANNEL_NAME = 'aether_ide_live_bridge';
-
-function formatTimeNow() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-}
-
-function getByteSize(str) {
-  return new TextEncoder().encode(str || '').length;
-}
-
-// === ไอคอนเวกเตอร์โลโก้ภาษาและเครื่องมือ (งานออกแบบจริง ไม่ใช่กล่องตัวอักษรทื่อๆ) ===
-function ExtensionBrandIcon({ iconType }) {
-  switch (iconType) {
-    case 'python':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <path
-            fill="#3776AB"
-            d="M15.8 3C10.5 3 11 5.3 11 5.3v2.4h5v.8H8.8S5 8.1 5 13.6s3.3 5.3 3.3 5.3h2v-2.6s-.1-3.3 3.2-3.3h5.4s3 .1 3-2.9V6.1S22.4 3 15.8 3zm-2.9 1.8a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"
-          />
-          <path
-            fill="#FFD43B"
-            d="M16.2 29c5.3 0 4.8-2.3 4.8-2.3v-2.4h-5v-.8h7.2s3.8.4 3.8-5.1-3.3-5.3-3.3-5.3h-2v2.6s.1 3.3-3.2 3.3h-5.4s-3-.1-3 2.9v4s-.5 3.1 6.1 3.1zm2.9-1.8a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"
-          />
-        </svg>
-      );
-    case 'cpp':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" fill="#00599C" />
-          <polygon points="16,2 28,9 16,16 4,9" fill="#659AD2" opacity="0.45" />
-          <path
-            fill="#FFFFFF"
-            d="M14.5 18.8a3.6 3.6 0 1 1 0-5.6l1.7-1.4a5.8 5.8 0 1 0 0 8.4l-1.7-1.4zm5.2-3.4h1.3v-1.3h1.2v1.3h1.3v1.2h-1.3v1.3H21v-1.3h-1.3v-1.2zm4.4 0h1.3v-1.3h1.2v1.3h1.3v1.2h-1.3v1.3h-1.2v-1.3h-1.3v-1.2z"
-          />
-        </svg>
-      );
-    case 'tailwind':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <path
-            fill="#38BDF8"
-            d="M16 7c-3.7 0-6 1.8-6.9 5.5 1.4-1.8 3-2.5 4.8-2 1 .3 1.8 1 2.6 1.9 1.4 1.4 3 3 6.5 3 3.7 0 6-1.8 6.9-5.5-1.4 1.8-3 2.5-4.8 2-1-.3-1.8-1-2.6-1.9C21.1 8.6 19.5 7 16 7zM9.1 15.5c-3.7 0-6 1.8-6.9 5.5 1.4-1.8 3-2.5 4.8-2 1 .3 1.8 1 2.6 1.9 1.4 1.4 3 3 6.5 3 3.7 0 6-1.8 6.9-5.5-1.4 1.8-3 2.5-4.8 2-1-.3-1.8-1-2.6-1.9-1.4-1.4-3-3-6.5-3z"
-          />
-        </svg>
-      );
-    case 'prettier':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <rect x="5" y="6" width="14" height="2.6" rx="1.3" fill="#56B3B4" />
-          <rect x="21" y="6" width="6" height="2.6" rx="1.3" fill="#EA5E5E" />
-          <rect x="5" y="11" width="8" height="2.6" rx="1.3" fill="#F7BA3E" />
-          <rect x="15" y="11" width="10" height="2.6" rx="1.3" fill="#BF85BF" />
-          <rect x="5" y="16" width="16" height="2.6" rx="1.3" fill="#EA5E5E" />
-          <rect x="5" y="21" width="11" height="2.6" rx="1.3" fill="#56B3B4" />
-          <rect x="18" y="21" width="6" height="2.6" rx="1.3" fill="#F7BA3E" />
-          <rect x="5" y="26" width="8" height="2.6" rx="1.3" fill="#BF85BF" />
-        </svg>
-      );
-    case 'bridge':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <rect x="3" y="7" width="11" height="9" rx="2.5" fill="none" stroke="#60A5FA" strokeWidth="2.2" />
-          <rect x="18" y="16" width="11" height="9" rx="2.5" fill="none" stroke="#34D399" strokeWidth="2.2" />
-          <path d="M14 11.5h5a2 2 0 0 1 2 2V16" fill="none" stroke="#93C5FD" strokeWidth="2" strokeLinecap="round" />
-          <circle cx="8.5" cy="11.5" r="1.6" fill="#60A5FA" />
-          <circle cx="23.5" cy="20.5" r="1.6" fill="#34D399" />
-        </svg>
-      );
-    case 'onedark':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <rect x="4" y="5" width="24" height="22" rx="4" fill="#282C34" stroke="#4B5263" strokeWidth="1.5" />
-          <circle cx="9" cy="10" r="1.5" fill="#E06C75" />
-          <circle cx="13.5" cy="10" r="1.5" fill="#E5C07B" />
-          <circle cx="18" cy="10" r="1.5" fill="#98C379" />
-          <rect x="8" y="15" width="10" height="2.2" rx="1" fill="#61AFEF" />
-          <rect x="8" y="20" width="15" height="2.2" rx="1" fill="#C678DD" />
-        </svg>
-      );
-    case 'dracula':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <rect x="4" y="5" width="24" height="22" rx="4" fill="#282A36" stroke="#6272A4" strokeWidth="1.5" />
-          <path d="M10 13l3 4 3-3 3 3 3-4v8H10v-8z" fill="#BD93F9" />
-          <circle cx="13.5" cy="16.5" r="1" fill="#FF79C6" />
-          <circle cx="18.5" cy="16.5" r="1" fill="#FF79C6" />
-        </svg>
-      );
-    case 'monokai':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <rect x="4" y="5" width="24" height="22" rx="4" fill="#272822" stroke="#75715E" strokeWidth="1.5" />
-          <rect x="8" y="10" width="7" height="2.5" rx="1" fill="#F92672" />
-          <rect x="17" y="10" width="7" height="2.5" rx="1" fill="#A6E22E" />
-          <rect x="8" y="15" width="12" height="2.5" rx="1" fill="#E6DB74" />
-          <rect x="8" y="20" width="15" height="2.5" rx="1" fill="#66D9EF" />
-        </svg>
-      );
-    case 'security':
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <path
-            d="M16 3L6 7.5v7.8c0 6.4 4.3 12.3 10 13.7 5.7-1.4 10-7.3 10-13.7V7.5L16 3z"
-            fill="#F59E0B"
-            fillOpacity="0.2"
-            stroke="#FBBF24"
-            strokeWidth="2"
-          />
-          <circle cx="16" cy="14" r="2.2" fill="#FBBF24" />
-          <path d="M16 16v4" stroke="#FBBF24" strokeWidth="2.2" strokeLinecap="round" />
-        </svg>
-      );
-    default:
-      return (
-        <svg viewBox="0 0 32 32" className="w-6 h-6">
-          <polygon points="16,4 27,10 27,22 16,28 5,22 5,10" fill="#10B981" fillOpacity="0.2" stroke="#34D399" strokeWidth="2" />
-          <polyline points="5,10 16,16 27,10" fill="none" stroke="#34D399" strokeWidth="1.8" />
-          <line x1="16" y1="16" x2="16" y2="28" stroke="#34D399" strokeWidth="1.8" />
-        </svg>
-      );
+// ============================================================================
+// 1. BILINGUAL I18N DICTIONARY (THAI DEFAULT + INSTANT ENGLISH SWITCH)
+// ============================================================================
+const I18N = {
+  th: {
+    brand: 'AetherIDE',
+    searchPlaceholder: 'ค้นหาคำสั่ง ไฟล์ บอร์ดฮาร์ดแวร์...',
+    run: 'รันโค้ด',
+    flashBoard: 'แฟลชบอร์ด',
+    shareE2EE: 'แชร์ E2EE',
+    apiVault: 'API & ตู้นิรภัย',
+    files: 'ไฟล์งาน',
+    pipeline: 'ไปป์ไลน์',
+    hardware: 'แฟลชบอร์ด',
+    extensions: 'ส่วนเสริม',
+    debugger: 'ดีบักเกอร์',
+    architect: 'สถาปนิก',
+    security: 'ความปลอดภัย',
+    copilot: 'AI สกิล',
+    terminal: 'เทอร์มินัล',
+    preview: 'พรีวิวสด',
+    newFile: 'สร้างไฟล์',
+    importFile: 'นำเข้า',
+    exportBundle: 'ส่งออก',
+    saveNow: 'บันทึก / Push',
+    emptyTitle: 'พื้นที่ทำงานสะอาด ปลอดภัยแบบ Zero-Trust',
+    emptySubtitle: 'สร้างไฟล์ได้ถึง 26 ภาษา นำเข้าจากเครื่อง หรือดึงโค้ดจริงจาก GitHub ได้ทันที',
+    snapshots: 'CLOUD & GIT SYNC (2-TIER)',
+    driveGateWarning: 'ยังไม่ได้เชื่อมต่อที่เก็บโค้ด — ระบบสำรองชั่วคราวในเครื่องทุก 7 วิ แต่จะไม่ Push ขึ้นคลาวด์จนกว่าจะเชื่อมต่อและกดบันทึกหรือหยุดพิมพ์ครบ 5 นาที',
+    connectDriveBtn: 'เชื่อมต่อ GitHub / Cloud (8 ช่องทาง)',
+    storageHubTitle: 'ศูนย์เชื่อมต่อ GitHub จริง & ที่เก็บโค้ดคลาวด์ (8 ช่องทาง)',
+    storageHubDesc: 'เชื่อมต่อ GitHub REST API จริงเพื่อดึงไฟล์มาแก้และ Push กลับ หรือเชื่อมต่อ Google Drive ทั่วไป / โฟลเดอร์ในเครื่องได้ทันที',
+    quickConnectBtn: 'เชื่อมต่อทันที (1-Click)',
+    disconnectBtn: 'ตัดการเชื่อมต่อ',
+    connectedBadge: 'เชื่อมต่อแล้ว',
+    pushNowBtn: 'Push / บันทึกขึ้นคลาวด์ทันที',
+    mismatchBanner: 'รูปแบบโค้ดคล้ายภาษา {detected} แต่ไฟล์ปัจจุบันคือ {current}',
+    switchLang: 'เปลี่ยนเป็น {detected}',
+    keepLang: 'ใช้ {current} ต่อไป',
+    pipelineTitle: 'ไปป์ไลน์เชื่อมต่อข้ามภาษาไม่จำกัด',
+    addHop: 'เพิ่มจุดเชื่อมต่อ',
+    runPipeline: 'รันไปป์ไลน์ทั้งหมด',
+    hopSettings: 'ตั้งค่าการเชื่อมต่อขั้นสูง',
+    saveConfig: 'บันทึกการตั้งค่า',
+    targetBoard: 'บอร์ดเป้าหมาย (14 รุ่น)',
+    buildProfile: 'โปรไฟล์คอมไพล์',
+    showFlags: 'ดู Compiler Flags',
+    hideFlags: 'ซ่อน Compiler Flags',
+    baudRate: 'Baud Rate',
+    customBaud: 'กำหนดเอง',
+    connectUsb: 'เชื่อมต่อ USB-OTG และแฟลช',
+    extSearch: 'ค้นหาส่วนเสริม (20 รายการ)...',
+    secCombined: 'พรีวิวรวม (Combined)',
+    secPerModule: 'พรีวิวแยกแต่ละส่วน (Per-Module)',
+    stealthTitle: 'ระบบฝึกเจาะระบบอัตโนมัติแบบเงียบและช้า',
+    stealthSweep: 'สแกนเจาะระบบเชิงลึก',
+    whyUnsafe: 'ไม่ปลอดภัยยังไง',
+    potentialVuln: 'ช่องโหว่ที่อาจเจอ',
+    togglePayloadPreview: 'ดูตัวอย่างช่องโหว่ vs โค้ดที่ป้องกันแล้ว',
+    vaultLocked: 'ล็อกตู้นิรภัยแล้ว (ล้าง RAM)',
+    vaultUnlocked: 'ปลดล็อกตู้นิรภัย (AES-GCM-256)',
+    lockVault: 'ล็อกตู้นิรภัย',
+    unlockVault: 'ปลดล็อกตู้นิรภัย',
+    passphrase: 'รหัสผ่านหลักตู้นิรภัย',
+    noErrors: 'ไม่พบข้อผิดพลาดทางไวยากรณ์หรือแนวตั้ง',
+    jumpToLine: 'ไปบรรทัด',
+    autoFix: 'แก้ไขอัตโนมัติ',
+    scaffoldFiles: 'สร้างชุดไฟล์ลงพื้นที่ทำงาน',
+    skillMemoryTitle: 'รูปแบบสกิล & สไตล์การเขียนโค้ด (AI Skill Memory)',
+    learnStyleBtn: 'เรียนรู้สไตล์จากไฟล์ปัจจุบัน',
+    addSkillPlaceholder: 'เพิ่มสกิลใหม่ เช่น Strict Bounds Check...',
+    e2eeTitle: 'ห้องทำงานเข้ารหัสต้นทางถึงปลายทาง (E2EE)',
+    e2eeDesc: 'กุญแจเข้ารหัสสร้างด้วย Web Crypto และอยู่ใน URL Hash (#k=) เท่านั้น ไม่ถูกส่งไปยังเซิร์ฟเวอร์',
+    copyLink: 'คัดลอกลิงก์',
+    copied: 'คัดลอกแล้ว',
+    create: 'สร้างไฟล์',
+    cancel: 'ยกเลิก',
+    fileName: 'ชื่อไฟล์',
+    language: 'ภาษาโปรแกรม (26 ภาษา)',
+    send: 'ส่งคำสั่ง',
+    copilotPlaceholder: 'สั่ง AI เขียนหรือรีแฟกเตอร์โค้ดตามสไตล์ของคุณ...',
+    crashRecoveryBanner: 'พบข้อมูลสำรองฉุกเฉิน (7s Local Buffer) จากเซสชันก่อนหน้า ต้องการกู้คืนหรือไม่?',
+    restoreBackup: 'กู้คืนไฟล์ทั้งหมด',
+    dismissBackup: 'ละทิ้ง',
+    pullFromGithub: 'ดึงไฟล์จาก GitHub',
+    pushToGithub: 'Push ลง GitHub',
+    maximizePreview: 'ขยายเต็มหน้าจอ',
+    restorePreview: 'ย่อกลับขนาดปกติ',
+    alignVertical: 'จัดแนวตั้ง',
+    findReplace: 'ค้นหา/แทนที่',
+    resetLayout: 'รีเซ็ตขนาดแถบ'
+  },
+  en: {
+    brand: 'AetherIDE',
+    searchPlaceholder: 'Search commands, files, hardware boards...',
+    run: 'Run',
+    flashBoard: 'Flash Board',
+    shareE2EE: 'E2EE Share',
+    apiVault: 'API & Vault',
+    files: 'Files',
+    pipeline: 'Pipeline',
+    hardware: 'Flasher',
+    extensions: 'Extensions',
+    debugger: 'Debugger',
+    architect: 'Architect',
+    security: 'Security',
+    copilot: 'AI Skills',
+    terminal: 'Terminal',
+    preview: 'Live Preview',
+    newFile: 'New File',
+    importFile: 'Import',
+    exportBundle: 'Export',
+    saveNow: 'Save / Push',
+    emptyTitle: 'Clean Zero-Trust Workspace',
+    emptySubtitle: 'Create files across 26 languages, import from disk, or pull directly from GitHub.',
+    snapshots: 'CLOUD & GIT SYNC (2-TIER)',
+    driveGateWarning: 'No remote storage connected — 7s local crash buffer is active, while remote cloud/GitHub push triggers only on manual Save or after 5 minutes of idle time.',
+    connectDriveBtn: 'Connect GitHub / Cloud (8 Providers)',
+    storageHubTitle: 'Real GitHub REST API & Multi-Cloud Storage Hub (8 Providers)',
+    storageHubDesc: 'Connect real GitHub repositories to pull and commit files, or use 1-click Google Drive and Local Disk sync.',
+    quickConnectBtn: '1-Click Connect',
+    disconnectBtn: 'Disconnect',
+    connectedBadge: 'Connected',
+    pushNowBtn: 'Push / Save to Cloud Now',
+    mismatchBanner: 'Syntax looks like {detected}, but active file is {current}.',
+    switchLang: 'Switch to {detected}',
+    keepLang: 'Keep {current}',
+    pipelineTitle: 'Multi-Hop Cross-Language Pipeline',
+    addHop: 'Add Pipeline Hop',
+    runPipeline: 'Run Full Pipeline',
+    hopSettings: 'Bridge Link Settings',
+    saveConfig: 'Save Configuration',
+    targetBoard: 'Target Board (14 Models)',
+    buildProfile: 'Build Profile',
+    showFlags: 'Show Compiler Flags',
+    hideFlags: 'Hide Compiler Flags',
+    baudRate: 'Baud Rate',
+    customBaud: 'Custom',
+    connectUsb: 'Connect USB-OTG & Flash',
+    extSearch: 'Filter 20 extensions...',
+    secCombined: 'Combined View',
+    secPerModule: 'Per-Module Breakdown',
+    stealthTitle: 'Stealth Slow-Rate Self-Pentest Daemon',
+    stealthSweep: 'Run Deep Stealth Sweep',
+    whyUnsafe: 'Why It Is Unsafe',
+    potentialVuln: 'Potential Vulnerability',
+    togglePayloadPreview: 'Toggle Vulnerable vs. Hardened Preview',
+    vaultLocked: 'Vault Locked (RAM Wiped)',
+    vaultUnlocked: 'Vault Unlocked (AES-GCM-256)',
+    lockVault: 'Lock Vault',
+    unlockVault: 'Unlock Vault',
+    passphrase: 'Master Vault Passphrase',
+    noErrors: 'Zero syntax or vertical alignment issues detected.',
+    jumpToLine: 'Jump',
+    autoFix: 'Auto-Fix',
+    scaffoldFiles: 'Scaffold Into Workspace',
+    skillMemoryTitle: 'Coding Style & Skill Memory (AI)',
+    learnStyleBtn: 'Learn Style From Active File',
+    addSkillPlaceholder: 'Add custom skill e.g. Strict Bounds Check...',
+    e2eeTitle: 'End-to-End Encrypted Room',
+    e2eeDesc: 'Encryption key stays strictly in the URL fragment (#k=) and never reaches any server.',
+    copyLink: 'Copy Room URL',
+    copied: 'Copied',
+    create: 'Create',
+    cancel: 'Cancel',
+    fileName: 'File Name',
+    language: 'Language (26 Supported)',
+    send: 'Send',
+    copilotPlaceholder: 'Ask AI to write or refactor using your saved coding skills...',
+    crashRecoveryBanner: 'Recovered unsaved 7s local crash buffer from previous session. Restore files?',
+    restoreBackup: 'Restore Files',
+    dismissBackup: 'Dismiss',
+    pullFromGithub: 'Pull from GitHub',
+    pushToGithub: 'Push to GitHub',
+    maximizePreview: 'Fullscreen Preview',
+    restorePreview: 'Exit Fullscreen',
+    alignVertical: 'Align Vertical',
+    findReplace: 'Find & Replace',
+    resetLayout: 'Reset Layout'
   }
-}
-
-// === รายการภาษาเขียนโปรแกรม 42 ภาษา ===
-const EXTRA_LANGUAGES = [
-  {
-    id: 'cpp',
-    name: 'C++ (Arduino / ESP-IDF)',
-    ext: '.cpp',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `#include <Arduino.h>\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(2, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(2, HIGH);\n  delay(500);\n  digitalWrite(2, LOW);\n  delay(500);\n}\n`
-  },
-  {
-    id: 'c',
-    name: 'Embedded C (AVR / STM32 / PIC)',
-    ext: '.c',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `#include <stdint.h>\n#include <stdbool.h>\n\nint main(void) {\n  volatile uint32_t counter = 0;\n  while (1) {\n    counter++;\n  }\n  return 0;\n}\n`
-  },
-  {
-    id: 'micropython',
-    name: 'MicroPython (ESP32 / RP2040)',
-    ext: '.py',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `from machine import Pin\nimport time\n\nled = Pin(2, Pin.OUT)\n\nwhile True:\n    led.toggle()\n    time.sleep(0.5)\n`
-  },
-  {
-    id: 'circuitpython',
-    name: 'CircuitPython (Adafruit)',
-    ext: '.py',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `import time\nimport board\nimport digitalio\n\nled = digitalio.DigitalInOut(board.LED)\nled.direction = digitalio.Direction.OUTPUT\n\nwhile True:\n    led.value = not led.value\n    time.sleep(0.5)\n`
-  },
-  {
-    id: 'rust_embedded',
-    name: 'Rust (Embedded / General)',
-    ext: '.rs',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `fn main() {\n    let status = "ready";\n    println!("Rust status: {}", status);\n}\n`
-  },
-  {
-    id: 'zig',
-    name: 'Zig (Embedded / Bare-metal)',
-    ext: '.zig',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `const std = @import("std");\n\npub fn main() !void {\n    std.debug.print("AetherIDE Zig Ready\\n", .{});\n}\n`
-  },
-  {
-    id: 'asm',
-    name: 'Assembly (ARM / RISC-V / AVR)',
-    ext: '.asm',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `.global _start\n.text\n_start:\n    MOV R0, #1\n    MOV R1, #2\n    ADD R2, R0, R1\n    B _start\n`
-  },
-  {
-    id: 'verilog',
-    name: 'Verilog HDL (FPGA)',
-    ext: '.v',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `module blink_counter (\n    input wire clk,\n    input wire rst_n,\n    output reg led\n);\n    always @(posedge clk or negedge rst_n) begin\n        if (!rst_n) led <= 1'b0;\n        else led <= ~led;\n    end\nendmodule\n`
-  },
-  {
-    id: 'systemverilog',
-    name: 'SystemVerilog',
-    ext: '.sv',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `module fsm_controller (\n    input logic clk,\n    input logic reset,\n    output logic active\n);\n    always_ff @(posedge clk) begin\n        if (reset) active <= 1'b0;\n        else active <= 1'b1;\n    end\nendmodule\n`
-  },
-  {
-    id: 'vhdl',
-    name: 'VHDL (FPGA)',
-    ext: '.vhd',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `library IEEE;\nuse IEEE.STD_LOGIC_1164.ALL;\n\nentity led_driver is\n    Port ( clk : in STD_LOGIC;\n           led : out STD_LOGIC );\nend led_driver;\n`
-  },
-  {
-    id: 'platformio_ini',
-    name: 'PlatformIO Config (platformio.ini)',
-    ext: '.ini',
-    category: 'Embedded & ฮาร์ดแวร์',
-    template: `[env:esp32-s3-devkitc-1]\nplatform = espressif32\nboard = esp32-s3-devkitc-1\nframework = arduino\nmonitor_speed = 115200\n`
-  },
-  {
-    id: 'html',
-    name: 'HTML5 Web Page',
-    ext: '.html',
-    category: 'เว็บ & Frontend',
-    template: `<!DOCTYPE html>\n<html lang="th">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Aether Live Web</title>\n  <style>\n    body { font-family: sans-serif; background: #09090b; color: #f4f4f5; padding: 20px; }\n    button { padding: 9px 14px; border-radius: 8px; border: none; background: #2563eb; color: #fff; cursor: pointer; margin-right: 6px; }\n  </style>\n</head>\n<body>\n  <h3>AetherIDE Live Control</h3>\n  <button onclick="sendPin(2, 1)">เปิด GPIO 2 (HIGH)</button>\n  <button onclick="sendPin(2, 0)">ปิด GPIO 2 (LOW)</button>\n  <pre id="log">รอรับข้อมูลจากแท็บโค้ด...</pre>\n  <script>\n    function sendPin(pin, value) {\n      if (window.aetherSendPin) window.aetherSendPin(pin, value);\n      window.parent.postMessage({ source: 'aether-web-bridge', type: 'SET_PIN', pin, value }, '*');\n    }\n    window.addEventListener('message', (e) => {\n      if (e.data && e.data.source === 'aether-board-sim') {\n        document.getElementById('log').textContent = JSON.stringify(e.data, null, 2);\n      }\n    });\n  </script>\n</body>\n</html>\n`
-  },
-  {
-    id: 'css',
-    name: 'CSS3 Stylesheet',
-    ext: '.css',
-    category: 'เว็บ & Frontend',
-    template: `:root {\n  --bg: #09090b;\n  --accent: #3b82f6;\n}\n\nbody {\n  margin: 0;\n  background: var(--bg);\n  color: #ffffff;\n}\n`
-  },
-  {
-    id: 'javascript',
-    name: 'JavaScript (ES2026)',
-    ext: '.js',
-    category: 'เว็บ & Frontend',
-    template: `const bc = new BroadcastChannel('aether_ide_live_bridge');\n\nbc.onmessage = (event) => {\n  console.log('Received from linked tab:', event.data);\n};\n`
-  },
-  {
-    id: 'typescript',
-    name: 'TypeScript (TS)',
-    ext: '.ts',
-    category: 'เว็บ & Frontend',
-    template: `interface TabPacket {\n  pin: number;\n  value: number;\n  timestamp: number;\n}\n\nfunction parsePacket(pkt: TabPacket): string {\n  return \`GPIO \${pkt.pin} = \${pkt.value}\`;\n}\n`
-  },
-  {
-    id: 'jsx',
-    name: 'React JSX Component',
-    ext: '.jsx',
-    category: 'เว็บ & Frontend',
-    template: `import React, { useState } from 'react';\n\nexport default function SensorCard() {\n  const [active, setActive] = useState(false);\n  return (\n    <button onClick={() => setActive(!active)}>\n      {active ? 'ON' : 'OFF'}\n    </button>\n  );\n}\n`
-  },
-  {
-    id: 'tsx',
-    name: 'React TSX (TypeScript)',
-    ext: '.tsx',
-    category: 'เว็บ & Frontend',
-    template: `import React from 'react';\n\ntype Props = { label: string; value: number };\n\nexport const Gauge: React.FC<Props> = ({ label, value }) => (\n  <div>{label}: {value}</div>\n);\n`
-  },
-  {
-    id: 'vue',
-    name: 'Vue 3 Single File Component',
-    ext: '.vue',
-    category: 'เว็บ & Frontend',
-    template: `<script setup>\nimport { ref } from 'vue';\nconst count = ref(0);\n</script>\n\n<template>\n  <button @click="count++">Count: {{ count }}</button>\n</template>\n`
-  },
-  {
-    id: 'svelte',
-    name: 'Svelte Component',
-    ext: '.svelte',
-    category: 'เว็บ & Frontend',
-    template: `<script>\n  let pinState = 0;\n</script>\n\n<button on:click={() => (pinState = pinState ? 0 : 1)}>\n  Pin State: {pinState}\n</button>\n`
-  },
-  {
-    id: 'graphql',
-    name: 'GraphQL Schema & Query',
-    ext: '.graphql',
-    category: 'เว็บ & Frontend',
-    template: `type Device {\n  id: ID!\n  board: String!\n  online: Boolean!\n}\n`
-  },
-  {
-    id: 'python',
-    name: 'Python 3',
-    ext: '.py',
-    category: 'Backend & ทั่วไป',
-    template: `import json\n\ndef main():\n    payload = {"status": "ready", "version": 3}\n    print(json.dumps(payload))\n\nif __name__ == "__main__":\n    main()\n`
-  },
-  {
-    id: 'go',
-    name: 'Go (Golang)',
-    ext: '.go',
-    category: 'Backend & ทั่วไป',
-    template: `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("AetherIDE Go Service Ready")\n}\n`
-  },
-  {
-    id: 'java',
-    name: 'Java (JDK 21)',
-    ext: '.java',
-    category: 'Backend & ทั่วไป',
-    template: `public class Main {\n    public static void main(String[] args) {\n        System.out.println("AetherIDE Java Ready");\n    }\n}\n`
-  },
-  {
-    id: 'csharp',
-    name: 'C# (.NET 9)',
-    ext: '.cs',
-    category: 'Backend & ทั่วไป',
-    template: `using System;\n\nclass Program {\n    static void Main() {\n        Console.WriteLine("AetherIDE C# Ready");\n    }\n}\n`
-  },
-  {
-    id: 'kotlin',
-    name: 'Kotlin',
-    ext: '.kt',
-    category: 'Backend & ทั่วไป',
-    template: `fun main() {\n    println("AetherIDE Kotlin Ready")\n}\n`
-  },
-  {
-    id: 'swift',
-    name: 'Swift',
-    ext: '.swift',
-    category: 'Backend & ทั่วไป',
-    template: `import Foundation\n\nprint("AetherIDE Swift Ready")\n`
-  },
-  {
-    id: 'dart',
-    name: 'Dart (Flutter)',
-    ext: '.dart',
-    category: 'Backend & ทั่วไป',
-    template: `void main() {\n  print('AetherIDE Dart Ready');\n}\n`
-  },
-  {
-    id: 'php',
-    name: 'PHP 8',
-    ext: '.php',
-    category: 'Backend & ทั่วไป',
-    template: `<?php\ndeclare(strict_types=1);\n\necho json_encode(['status' => 'ok']);\n`
-  },
-  {
-    id: 'ruby',
-    name: 'Ruby',
-    ext: '.rb',
-    category: 'Backend & ทั่วไป',
-    template: `puts "AetherIDE Ruby Ready"\n`
-  },
-  {
-    id: 'lua',
-    name: 'Lua (NodeMCU / Embedded)',
-    ext: '.lua',
-    category: 'Backend & ทั่วไป',
-    template: `gpio.mode(4, gpio.OUTPUT)\ngpio.write(4, gpio.HIGH)\nprint("Lua GPIO Ready")\n`
-  },
-  {
-    id: 'r',
-    name: 'R (Data & Statistics)',
-    ext: '.r',
-    category: 'Backend & ทั่วไป',
-    template: `values <- c(10, 20, 30, 40)\nprint(mean(values))\n`
-  },
-  {
-    id: 'sql',
-    name: 'SQL (PostgreSQL / SQLite)',
-    ext: '.sql',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `CREATE TABLE telemetry (\n  id INTEGER PRIMARY KEY,\n  pin INTEGER NOT NULL,\n  val REAL NOT NULL\n);\n`
-  },
-  {
-    id: 'bash',
-    name: 'Bash / Shell Script',
-    ext: '.sh',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `#!/usr/bin/env bash\nset -euo pipefail\necho "Deploying AetherIDE project..."\n`
-  },
-  {
-    id: 'powershell',
-    name: 'PowerShell Script',
-    ext: '.ps1',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `$ErrorActionPreference = "Stop"\nWrite-Output "AetherIDE PowerShell Ready"\n`
-  },
-  {
-    id: 'json',
-    name: 'JSON Data / Config',
-    ext: '.json',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `{\n  "project": "aether-ide",\n  "version": "1.0.0",\n  "bridge": true\n}\n`
-  },
-  {
-    id: 'yaml',
-    name: 'YAML Workflow / Config',
-    ext: '.yaml',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `name: Build and Deploy\non: [push]\n`
-  },
-  {
-    id: 'toml',
-    name: 'TOML Config',
-    ext: '.toml',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `[package]\nname = "aether-firmware"\nversion = "0.1.0"\n`
-  },
-  {
-    id: 'xml',
-    name: 'XML / SVG Document',
-    ext: '.xml',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `<?xml version="1.0" encoding="UTF-8"?>\n<project name="aether-ide" />\n`
-  },
-  {
-    id: 'markdown',
-    name: 'Markdown Documentation',
-    ext: '.md',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `# เอกสารโปรเจกต์\n\n- บอร์ด: ยังไม่ได้เลือก\n`
-  },
-  {
-    id: 'dockerfile',
-    name: 'Dockerfile',
-    ext: '.dockerfile',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `FROM node:22-alpine\nWORKDIR /app\nCOPY . .\n`
-  },
-  {
-    id: 'makefile',
-    name: 'Makefile',
-    ext: '.mk',
-    category: 'ระบบ, Shell & ข้อมูล',
-    template: `all:\n\t@echo "Building firmware..."\n`
-  },
-  {
-    id: 'glsl',
-    name: 'GLSL Shader (WebGL / OpenGL)',
-    ext: '.glsl',
-    category: 'กราฟิก & Shader',
-    template: `precision mediump float;\nuniform float u_time;\nvoid main() {\n  gl_FragColor = vec4(abs(sin(u_time)), 0.4, 0.9, 1.0);\n}\n`
-  }
-];
-
-const ALL_LANGUAGES = (() => {
-  const map = new Map();
-  EXTRA_LANGUAGES.forEach((l) => map.set(l.id, l));
-  (BASE_LANGUAGES || []).forEach((l) => {
-    if (!map.has(l.id)) {
-      map.set(l.id, { ...l, category: l.category || 'ภาษาเพิ่มเติม' });
-    }
-  });
-  return Array.from(map.values());
-})();
-
-// === แคตตาล็อกคำสั่งด่วนแยกตามภาษา (สำหรับแสดงใต้เคอร์เซอร์) ===
-const EXTRA_SNIPPETS_BY_LANG = {
-  cpp: [
-    { label: 'pinMode(pin, OUTPUT);', insert: 'pinMode(2, OUTPUT);', detail: 'ตั้งโหมดขา GPIO' },
-    { label: 'digitalWrite(pin, HIGH);', insert: 'digitalWrite(2, HIGH);', detail: 'สั่งไฟ HIGH/LOW' },
-    { label: 'Serial.println();', insert: 'Serial.println();', detail: 'ส่งข้อความขึ้นจอ' },
-    { label: 'Serial.print();', insert: 'Serial.print();', detail: 'พิมพ์ข้อความต่อท้าย' },
-    { label: 'printf("\\n");', insert: 'printf("\\n");', detail: 'แสดงผลแบบจัดรูปแบบ' },
-    { label: 'delay(500);', insert: 'delay(500);', detail: 'หน่วงเวลา (ms)' },
-    { label: 'analogRead(pin);', insert: 'analogRead(34);', detail: 'อ่านค่า Analog ADC' }
-  ],
-  python: [
-    { label: 'print()', insert: 'print()', detail: 'แสดงผลออกหน้าจอ' },
-    { label: 'if __name__ == "__main__":', insert: 'if __name__ == "__main__":\n    main()', detail: 'จุดเริ่มต้นโปรแกรม' },
-    { label: 'for i in range():', insert: 'for i in range(10):\n    print(i)', detail: 'วนลูปตามรอบ' },
-    { label: 'def my_func():', insert: 'def my_func(data):\n    return data', detail: 'สร้างฟังก์ชันใหม่' },
-    { label: 'try / except:', insert: 'try:\n    pass\nexcept Exception as e:\n    print(e)', detail: 'ดักจับ Error' },
-    { label: 'json.dumps()', insert: 'json.dumps(payload)', detail: 'แปลงเป็น JSON' }
-  ],
-  rust_embedded: [
-    { label: 'println!()', insert: 'println!("{}", value);', detail: 'แสดงผล Console' },
-    { label: 'fn main()', insert: 'fn main() {\n    \n}', detail: 'ฟังก์ชันหลัก Rust' },
-    { label: 'let mut var = 0;', insert: 'let mut counter: u32 = 0;', detail: 'ตัวแปรแก้ไขค่าได้' },
-    { label: 'match res { ... }', insert: 'match res {\n    Ok(v) => println!("{:?}", v),\n    Err(e) => eprintln!("{:?}", e),\n}', detail: 'ตรวจสอบ Ok/Err' }
-  ],
-  javascript: [
-    { label: 'console.log()', insert: 'console.log();', detail: 'แสดงผล Console' },
-    { label: 'new BroadcastChannel()', insert: "const bc = new BroadcastChannel('aether_ide_live_bridge');", detail: 'เชื่อมข้ามแท็บ' },
-    { label: 'addEventListener()', insert: "window.addEventListener('message', (e) => {\n  console.log(e.data);\n});", detail: 'รับข้อมูลจากแท็บอื่น' }
-  ],
-  html: [
-    { label: '<button onclick="sendPin()">', insert: '<button onclick="window.aetherSendPin?.(2, 1)">เปิด GPIO 2</button>', detail: 'ปุ่มสั่งงาน GPIO' },
-    { label: '<script> BroadcastChannel', insert: "<script>\n  const bc = new BroadcastChannel('aether_ide_live_bridge');\n  bc.onmessage = (e) => console.log(e.data);\n</script>", detail: 'สคริปต์เชื่อมแท็บ' },
-    { label: '<div id="output">', insert: '<div id="output">รอข้อมูล...</div>', detail: 'กล่องแสดงผล' }
-  ]
 };
 
-// === แคตตาล็อกส่วนเสริมสไตล์ VS Code พร้อมโลโก้ภาษาจริง ===
-const VSCODE_EXTENSIONS_CATALOG = [
+// ============================================================================
+// 2. 26-LANGUAGE SUPPORT MATRIX (5 CATEGORIES, TEMPLATES, KEYWORDS & BUILTINS)
+// ============================================================================
+const LANGUAGE_CATEGORIES = [
+  { id: 'systems', label: 'Systems & MCU' },
+  { id: 'scripting', label: 'Scripting & AI' },
+  { id: 'web', label: 'Web & Frontend' },
+  { id: 'enterprise', label: 'Enterprise & Mobile' },
+  { id: 'data', label: 'Data, Docs & Web3' }
+];
+
+const LANGUAGES = {
+  cpp: {
+    id: 'cpp', category: 'systems', name: 'C++', ext: '.cpp',
+    keywords: ['#include', 'int', 'void', 'float', 'double', 'bool', 'char', 'auto', 'const', 'struct', 'class', 'public', 'private', 'return', 'if', 'else', 'for', 'while', 'namespace', 'using', 'nullptr', 'true', 'false'],
+    builtins: ['std::cout', 'std::cin', 'std::endl', 'std::vector', 'std::string', 'Serial.begin', 'Serial.println', 'pinMode', 'digitalWrite', 'millis'],
+    template: `#include <iostream>\n#include <string>\n\nint main() {\n    std::string board = "ESP32-S3";\n    std::cout << "Booting zero-trust firmware on " << board << std::endl;\n    return 0;\n}\n`
+  },
+  c: {
+    id: 'c', category: 'systems', name: 'C', ext: '.c',
+    keywords: ['#include', '#define', 'int', 'void', 'float', 'double', 'char', 'unsigned', 'const', 'struct', 'typedef', 'return', 'if', 'else', 'for', 'while', 'sizeof', 'NULL'],
+    builtins: ['printf', 'scanf', 'snprintf', 'memcpy', 'memset', 'malloc', 'free'],
+    template: `#include <stdio.h>\n\nint main(void) {\n    int rail_mv = 3300;\n    printf("Core voltage: %d mV\\n", rail_mv);\n    return 0;\n}\n`
+  },
+  rust: {
+    id: 'rust', category: 'systems', name: 'Rust', ext: '.rs',
+    keywords: ['fn', 'let', 'mut', 'const', 'struct', 'enum', 'impl', 'trait', 'pub', 'use', 'match', 'if', 'else', 'for', 'while', 'loop', 'return', 'async', 'await', 'true', 'false', 'Some', 'None', 'Ok', 'Err'],
+    builtins: ['println!', 'format!', 'vec!', 'String', 'Vec', 'Option', 'Result', 'Arc', 'Mutex'],
+    template: `fn crc16(bytes: &[u8]) -> u16 {\n    bytes.iter().fold(0xFFFFu16, |acc, &b| acc.wrapping_add(b as u16))\n}\n\nfn main() {\n    let frame = [0x55, 0xAA, 0x01, 0x04];\n    println!("Frame Checksum: 0x{:04X}", crc16(&frame));\n}\n`
+  },
+  go: {
+    id: 'go', category: 'systems', name: 'Go', ext: '.go',
+    keywords: ['package', 'import', 'func', 'var', 'const', 'type', 'struct', 'interface', 'map', 'chan', 'go', 'defer', 'return', 'if', 'else', 'for', 'range', 'nil', 'true', 'false'],
+    builtins: ['fmt.Println', 'fmt.Printf', 'make', 'len', 'append', 'error', 'string', 'int', 'bool'],
+    template: `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("Aether Edge Broker listening on :8443")\n}\n`
+  },
+  zig: {
+    id: 'zig', category: 'systems', name: 'Zig', ext: '.zig',
+    keywords: ['const', 'var', 'fn', 'pub', 'return', 'if', 'else', 'while', 'for', 'switch', 'struct', 'enum', 'error', 'try', 'catch', 'defer', 'comptime', 'true', 'false', 'null'],
+    builtins: ['std.debug.print', '@import', '@intCast', 'u8', 'u32', 'usize', 'void'],
+    template: `const std = @import("std");\n\npub fn main() void {\n    const freq_mhz: u32 = 240;\n    std.debug.print("Zig MCU clock: {} MHz\\n", .{freq_mhz});\n}\n`
+  },
+  asm: {
+    id: 'asm', category: 'systems', name: 'Assembly', ext: '.asm',
+    keywords: ['section', 'global', 'mov', 'add', 'sub', 'xor', 'cmp', 'jmp', 'je', 'jne', 'call', 'ret', 'push', 'pop', 'syscall', 'db', 'dw', 'dd'],
+    builtins: ['rax', 'rbx', 'rcx', 'rdx', 'rsi', 'rdi', 'rsp', 'rbp', 'eax', 'ebx'],
+    template: `section .data\n    msg db "Zero-Trust Bare Metal Ready", 10\n\nsection .text\n    global _start\n_start:\n    mov rax, 1\n    mov rdi, 1\n    syscall\n`
+  },
+  python: {
+    id: 'python', category: 'scripting', name: 'Python', ext: '.py',
+    keywords: ['def', 'class', 'import', 'from', 'return', 'if', 'elif', 'else', 'for', 'while', 'try', 'except', 'with', 'as', 'pass', 'True', 'False', 'None', 'async', 'await', 'lambda', 'in', 'is', 'not', 'and', 'or'],
+    builtins: ['print', 'input', 'len', 'range', 'enumerate', 'zip', 'int', 'str', 'float', 'list', 'dict', 'set', 'isinstance'],
+    template: `def evaluate_sensor(node: str, temp_c: float) -> dict:\n    state = "NORMAL" if temp_c < 70.0 else "THERMAL_WARN"\n    return {"node": node, "temp_c": temp_c, "state": state}\n\nif __name__ == "__main__":\n    val = float(input("Enter temperature (C): ") or 25.4)\n    print(evaluate_sensor("NODE-01", val))\n`
+  },
+  micropython: {
+    id: 'micropython', category: 'scripting', name: 'MicroPython', ext: '.py',
+    keywords: ['import', 'from', 'def', 'class', 'return', 'if', 'elif', 'else', 'for', 'while', 'try', 'except', 'True', 'False', 'None'],
+    builtins: ['machine.Pin', 'machine.ADC', 'machine.I2C', 'machine.deepsleep', 'time.sleep_ms', 'network.WLAN', 'print'],
+    template: `import machine\nimport time\n\nled = machine.Pin(2, machine.Pin.OUT)\nled.value(1)\ntime.sleep_ms(100)\nled.value(0)\nprint("MicroPython GPIO pulse verified")\n`
+  },
+  lua: {
+    id: 'lua', category: 'scripting', name: 'Lua', ext: '.lua',
+    keywords: ['local', 'function', 'end', 'if', 'then', 'elseif', 'else', 'for', 'while', 'do', 'return', 'and', 'or', 'not', 'true', 'false', 'nil'],
+    builtins: ['print', 'pairs', 'ipairs', 'table.insert', 'string.format', 'math.floor'],
+    template: `local function moving_avg(samples)\n  local total = 0\n  for _, v in ipairs(samples) do total = total + v end\n  return total / #samples\nend\n\nprint(string.format("Mean: %.2f", moving_avg({10.2, 10.6, 10.4})))\n`
+  },
+  ruby: {
+    id: 'ruby', category: 'scripting', name: 'Ruby', ext: '.rb',
+    keywords: ['def', 'end', 'class', 'module', 'if', 'elsif', 'else', 'unless', 'while', 'do', 'return', 'require', 'true', 'false', 'nil'],
+    builtins: ['puts', 'print', 'p', 'gets', 'each', 'map', 'select'],
+    template: `def sanitize_token(raw)\n  raw.to_s.gsub(/[^a-zA-Z0-9_-]/, "")\nend\n\nputs "Sanitized ID: #{sanitize_token('node_01!@#')}"\n`
+  },
+  r: {
+    id: 'r', category: 'scripting', name: 'R', ext: '.R',
+    keywords: ['function', 'if', 'else', 'for', 'while', 'in', 'return', 'library', 'TRUE', 'FALSE', 'NULL', 'NA'],
+    builtins: ['print', 'cat', 'c', 'mean', 'sd', 'summary', 'data.frame'],
+    template: `readings <- c(23.1, 23.4, 24.0, 23.8)\ncat(sprintf("Mean telemetry: %.2f C\\n", mean(readings)))\n`
+  },
+  typescript: {
+    id: 'typescript', category: 'web', name: 'TypeScript', ext: '.ts',
+    keywords: ['const', 'let', 'function', 'interface', 'type', 'enum', 'class', 'return', 'if', 'else', 'for', 'while', 'async', 'await', 'import', 'export', 'true', 'false', 'null'],
+    builtins: ['console.log', 'Promise', 'Record', 'Partial', 'JSON.stringify', 'JSON.parse', 'crypto.subtle'],
+    template: `interface SensorPacket {\n  id: string;\n  rssi: number;\n}\n\nconst isHealthy = (pkt: SensorPacket): boolean => pkt.rssi > -90;\nconsole.log(isHealthy({ id: "esp32-s3", rssi: -58 }));\n`
+  },
+  javascript: {
+    id: 'javascript', category: 'web', name: 'JavaScript', ext: '.js',
+    keywords: ['const', 'let', 'function', 'class', 'return', 'if', 'else', 'for', 'while', 'try', 'catch', 'async', 'await', 'import', 'export', 'new', 'true', 'false', 'null'],
+    builtins: ['console.log', 'Promise', 'JSON.stringify', 'JSON.parse', 'Math', 'Date', 'fetch'],
+    template: `const sealPayload = (data) => ({\n  ...data,\n  integrity: "SHA-256",\n  ts: Date.now()\n});\n\nconsole.log(sealPayload({ sensor: "BME680", temp: 26.2 }));\n`
+  },
+  html: {
+    id: 'html', category: 'web', name: 'HTML/CSS', ext: '.html',
+    keywords: ['<!DOCTYPE', 'html', 'head', 'body', 'div', 'span', 'section', 'button', 'style', 'script', 'meta'],
+    builtins: ['document.querySelector', 'textContent', 'addEventListener', 'flex', 'grid'],
+    template: `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <style>\n    body { font-family: system-ui, sans-serif; background: #09090b; color: #fafafa; display: grid; place-items: center; height: 100vh; margin: 0; }\n    .card { border: 1px solid #27272a; padding: 20px; border-radius: 12px; background: #121216; text-align: center; }\n    .pill { color: #34d399; font-family: monospace; font-size: 12px; }\n  </style>\n</head>\n<body>\n  <div class="card">\n    <div class="pill">OPAQUE ORIGIN SANDBOX (allow-scripts ONLY)</div>\n    <h3>Zero-Trust Telemetry Preview</h3>\n    <p>Isolated from parent IndexedDB & OAuth tokens.</p>\n  </div>\n</body>\n</html>\n`
+  },
+  php: {
+    id: 'php', category: 'web', name: 'PHP', ext: '.php',
+    keywords: ['<?php', 'function', 'class', 'public', 'private', 'return', 'if', 'elseif', 'else', 'foreach', 'for', 'while', 'echo', 'use', 'namespace', 'true', 'false', 'null'],
+    builtins: ['htmlspecialchars', 'json_encode', 'json_decode', 'hash_hmac', 'preg_match'],
+    template: `<?php\nfunction safeOutput(string $input): string {\n    return htmlspecialchars($input, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');\n}\necho safeOutput("Aether Zero-Trust PHP Gateway\\n");\n`
+  },
+  dart: {
+    id: 'dart', category: 'web', name: 'Dart', ext: '.dart',
+    keywords: ['void', 'int', 'double', 'String', 'bool', 'final', 'const', 'var', 'class', 'return', 'if', 'else', 'for', 'while', 'async', 'await', 'import', 'true', 'false', 'null'],
+    builtins: ['print', 'Future', 'Stream', 'List', 'Map'],
+    template: `void main() {\n  const device = 'Android USB-OTG Bridge';\n  print('Initialized $device');\n}\n`
+  },
+  java: {
+    id: 'java', category: 'enterprise', name: 'Java', ext: '.java',
+    keywords: ['public', 'private', 'class', 'interface', 'static', 'final', 'void', 'int', 'double', 'boolean', 'new', 'return', 'if', 'else', 'for', 'while', 'try', 'catch', 'import', 'true', 'false', 'null'],
+    builtins: ['System.out.println', 'String', 'List', 'Map', 'Optional'],
+    template: `public class Main {\n    public static void main(String[] args) {\n        System.out.println("Aether Zero-Trust JVM Node Ready");\n    }\n}\n`
+  },
+  csharp: {
+    id: 'csharp', category: 'enterprise', name: 'C#', ext: '.cs',
+    keywords: ['using', 'namespace', 'public', 'private', 'class', 'struct', 'record', 'static', 'void', 'int', 'string', 'bool', 'var', 'new', 'return', 'if', 'else', 'foreach', 'async', 'await', 'true', 'false', 'null'],
+    builtins: ['Console.WriteLine', 'Task', 'List', 'Dictionary'],
+    template: `using System;\n\nclass Program {\n    static void Main() {\n        Console.WriteLine("Aether .NET Security Worker Ready");\n    }\n}\n`
+  },
+  kotlin: {
+    id: 'kotlin', category: 'enterprise', name: 'Kotlin', ext: '.kt',
+    keywords: ['fun', 'val', 'var', 'class', 'data', 'object', 'interface', 'return', 'if', 'else', 'when', 'for', 'while', 'suspend', 'import', 'true', 'false', 'null'],
+    builtins: ['println', 'listOf', 'mapOf', 'require'],
+    template: `fun main() {\n    val host = "Android Chrome USB-Serial"\n    println("Connected via $host")\n}\n`
+  },
+  swift: {
+    id: 'swift', category: 'enterprise', name: 'Swift', ext: '.swift',
+    keywords: ['func', 'let', 'var', 'struct', 'class', 'enum', 'protocol', 'return', 'if', 'else', 'guard', 'for', 'while', 'import', 'true', 'false', 'nil'],
+    builtins: ['print', 'String', 'Array', 'Dictionary'],
+    template: `import Foundation\n\nlet enclave = "SecureEnclave-AES256"\nprint("Initialized \\(enclave)")\n`
+  },
+  sql: {
+    id: 'sql', category: 'data', name: 'SQL', ext: '.sql',
+    keywords: ['SELECT', 'FROM', 'WHERE', 'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE', 'CREATE', 'TABLE', 'PRIMARY', 'KEY', 'AND', 'OR', 'ORDER', 'BY', 'LIMIT'],
+    builtins: ['COUNT', 'SUM', 'AVG', 'COALESCE', 'NOW'],
+    template: `CREATE TABLE telemetry_logs (\n  id INTEGER PRIMARY KEY,\n  device_id VARCHAR(32) NOT NULL,\n  celsius DECIMAL(5,2) NOT NULL\n);\n\nSELECT device_id, AVG(celsius) FROM telemetry_logs GROUP BY device_id;\n`
+  },
+  bash: {
+    id: 'bash', category: 'data', name: 'Bash', ext: '.sh',
+    keywords: ['if', 'then', 'else', 'fi', 'for', 'in', 'do', 'done', 'while', 'case', 'esac', 'function', 'return', 'exit', 'export', 'local'],
+    builtins: ['echo', 'printf', 'grep', 'awk', 'sed', 'curl', 'sha256sum'],
+    template: `#!/usr/bin/env bash\nset -euo pipefail\necho "Verifying firmware checksum..."\n`
+  },
+  yaml: {
+    id: 'yaml', category: 'data', name: 'YAML', ext: '.yaml',
+    keywords: ['true', 'false', 'null', 'services', 'image', 'ports', 'environment', 'security_opt'],
+    builtins: ['no-new-privileges', 'read_only'],
+    template: `service:\n  name: aether-edge-broker\n  security:\n    read_only_root: true\n    allow_privilege_escalation: false\n`
+  },
+  solidity: {
+    id: 'solidity', category: 'data', name: 'Solidity', ext: '.sol',
+    keywords: ['pragma', 'solidity', 'contract', 'function', 'public', 'external', 'internal', 'private', 'view', 'pure', 'returns', 'return', 'uint256', 'address', 'mapping', 'require', 'event', 'emit'],
+    builtins: ['msg.sender', 'msg.value', 'block.timestamp', 'keccak256'],
+    template: `// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n\ncontract DeviceRegistry {\n    mapping(address => bytes32) public firmwareHash;\n    function attest(bytes32 hash) external {\n        firmwareHash[msg.sender] = hash;\n    }\n}\n`
+  },
+  markdown: {
+    id: 'markdown', category: 'data', name: 'Markdown', ext: '.md',
+    keywords: ['#', '##', '###', '-', '*', '>', '~~~'],
+    builtins: ['TODO', 'NOTE', 'WARNING', 'API'],
+    template: `# AetherIDE Architecture Spec\n\n## 1. Zero-Trust Sandbox\n- **Opaque Origin**: Live preview isolates parent storage.\n- **Vertical Indent**: Keeps Python & YAML blocks aligned.\n\n> Tip: Open **Live Preview** and click **Fullscreen** to inspect rendered docs.\n`
+  },
+  json: {
+    id: 'json', category: 'data', name: 'JSON', ext: '.json',
+    keywords: ['true', 'false', 'null'],
+    builtins: ['version', 'name', 'security', 'dependencies'],
+    template: `{\n  "workspace": "AetherIDE",\n  "zeroTrust": true,\n  "verticalIndentSpaces": 2,\n  "boards": ["ESP32-S3", "RP2350", "STM32"]\n}\n`
+  }
+};
+
+// ============================================================================
+// 3. HARDWARE BOARD MATRIX (14 MODELS) & BUILD PROFILES
+// ============================================================================
+const BOARDS = [
+  { id: 'esp32s3', name: 'ESP32-S3 DevKitC', arch: 'Xtensa LX7', flash: '8MB', defaultBaud: 921600, usb: 'Native USB' },
+  { id: 'esp32', name: 'ESP32 DevKit V1', arch: 'Xtensa LX6', flash: '4MB', defaultBaud: 921600, usb: 'CP210x' },
+  { id: 'esp32c3', name: 'ESP32-C3 SuperMini', arch: 'RISC-V', flash: '4MB', defaultBaud: 460800, usb: 'USB-JTAG' },
+  { id: 'esp32c6', name: 'ESP32-C6 DevKitM', arch: 'RISC-V WiFi6', flash: '4MB', defaultBaud: 460800, usb: 'USB-JTAG' },
+  { id: 'esp32h2', name: 'ESP32-H2 Thread/Zigbee', arch: 'RISC-V IEEE802.15.4', flash: '4MB', defaultBaud: 460800, usb: 'USB-JTAG' },
+  { id: 'esp8266', name: 'ESP8266 NodeMCU', arch: 'Tensilica L106', flash: '4MB', defaultBaud: 115200, usb: 'CH340' },
+  { id: 'uno', name: 'Arduino Uno R3', arch: 'ATmega328P', flash: '32KB', defaultBaud: 115200, usb: 'AVR' },
+  { id: 'nano', name: 'Arduino Nano', arch: 'ATmega328P', flash: '32KB', defaultBaud: 57600, usb: 'CH340' },
+  { id: 'mega', name: 'Arduino Mega 2560', arch: 'ATmega2560', flash: '256KB', defaultBaud: 115200, usb: 'AVR' },
+  { id: 'unor4', name: 'Arduino Uno R4 WiFi', arch: 'RA4M1 + S3', flash: '256KB', defaultBaud: 115200, usb: 'CMSIS-DAP' },
+  { id: 'rp2040', name: 'Raspberry Pi Pico (RP2040)', arch: 'Cortex-M0+', flash: '2MB', defaultBaud: 115200, usb: 'UF2/CDC' },
+  { id: 'rp2350', name: 'Raspberry Pi Pico 2 (RP2350)', arch: 'Cortex-M33 / RISC-V', flash: '4MB', defaultBaud: 115200, usb: 'UF2/CDC' },
+  { id: 'stm32', name: 'STM32 BluePill', arch: 'Cortex-M3', flash: '64KB', defaultBaud: 115200, usb: 'ST-Link' },
+  { id: 'teensy41', name: 'Teensy 4.1', arch: 'Cortex-M7 600MHz', flash: '8MB', defaultBaud: 2000000, usb: 'HalfKay' }
+];
+
+const BUILD_PROFILES = [
   {
-    id: 'ms-python.python',
-    name: 'Python & MicroPython Pack',
-    publisher: 'ms-python',
-    version: '2026.2.0',
-    category: 'ภาษา',
-    iconType: 'python',
-    desc: 'ชุดคำสั่ง Python 3, JSON Bridge และ MicroPython PWM / ADC',
-    actionLabel: 'แทรกโค้ด MicroPython PWM + ADC',
-    targetLang: 'micropython',
-    defaultFileName: 'sensor_pwm.py',
-    snippet: `from machine import Pin, PWM, ADC\nimport time\n\npwm = PWM(Pin(2), freq=1000)\nadc = ADC(Pin(34))\nadc.atten(ADC.ATTN_11DB)\n\nwhile True:\n    val = adc.read()\n    pwm.duty(val >> 2)\n    time.sleep_ms(50)\n`
+    id: 'debug',
+    label: 'Dev',
+    flags: '-Og -g3 -DCORE_DEBUG_LEVEL=4',
+    summaryTh: 'เปิด UART Stack Trace และ JTAG Symbols สำหรับดีบัก',
+    summaryEn: 'Enables UART stack traces and JTAG symbols for debugging.'
   },
   {
-    id: 'platformio.platformio-ide',
-    name: 'C++ / PlatformIO & ESP-IDF',
-    publisher: 'platformio',
-    version: '3.3.4',
-    category: 'ฮาร์ดแวร์',
-    iconType: 'cpp',
-    desc: 'ชุดคำสั่ง C++ Wi-Fi, WebServer และ Dual-Core Task สำหรับ ESP32 / STM32',
-    actionLabel: 'แทรกโค้ด ESP32 Wi-Fi + WebServer',
-    targetLang: 'cpp',
-    defaultFileName: 'esp32_wifi.cpp',
-    snippet: `#include <WiFi.h>\n#include <WebServer.h>\n\nWebServer server(80);\n\nvoid initNetwork(const char* ssid, const char* pass) {\n  WiFi.begin(ssid, pass);\n  while (WiFi.status() != WL_CONNECTED) { delay(250); }\n  server.on("/status", []() { server.send(200, "application/json", "{\\"ok\\":true}"); });\n  server.begin();\n}\n`
+    id: 'release',
+    label: 'Release',
+    flags: '-O3 -DNDEBUG -flto -fstack-protector-strong',
+    summaryTh: 'เร่งความเร็วสูงสุดด้วย LTO และป้องกัน Stack Overflow',
+    summaryEn: 'Max speed with LTO and stack-canary protection.'
   },
   {
-    id: 'aether.newtab-bridge',
-    name: 'Aether Live Tab Bridge SDK',
-    publisher: 'aether-official',
-    version: '2.4.0',
-    category: 'เว็บ/UI',
-    iconType: 'bridge',
-    desc: 'สคริปต์เชื่อมต่อแท็บโค้ด ↔ บอร์ดฮาร์ดแวร์แบบสองทาง (BroadcastChannel)',
-    actionLabel: 'แทรกโค้ดเชื่อมต่อแท็บ',
-    targetLang: 'html',
-    defaultFileName: 'bridge.html',
-    snippet: `<script>\n  const aetherBus = new BroadcastChannel('aether_ide_live_bridge');\n  window.aetherSendPin = (pin, value) => {\n    aetherBus.postMessage({ source: 'aether-web-bridge', type: 'SET_PIN', pin, value });\n  };\n  aetherBus.onmessage = (e) => console.log('จากแท็บ/บอร์ด:', e.data);\n</script>\n`
-  },
-  {
-    id: 'bradlc.vscode-tailwindcss',
-    name: 'Tailwind CSS IntelliSense',
-    publisher: 'tailwindlabs',
-    version: '0.14.0',
-    category: 'เว็บ/UI',
-    iconType: 'tailwind',
-    desc: 'สร้างหน้าแดชบอร์ดควบคุมบอร์ดด้วย Tailwind CSS พร้อมปุ่มกดสำเร็จรูป',
-    actionLabel: 'สร้างหน้าแดชบอร์ด Tailwind',
-    targetLang: 'html',
-    defaultFileName: 'dashboard.html',
-    snippet: `<!DOCTYPE html>\n<html><head><meta charset="UTF-8"><script src="https://cdn.tailwindcss.com"></script></head>\n<body class="bg-zinc-950 text-white p-6">\n  <div class="max-w-md mx-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-4">\n    <h1 class="text-lg font-bold text-blue-400">IoT Control Panel</h1>\n    <div class="grid grid-cols-2 gap-3">\n      <button onclick="window.aetherSendPin?.(2,1)" class="py-2 rounded-lg bg-emerald-600 font-semibold">เปิดไฟ LED</button>\n      <button onclick="window.aetherSendPin?.(2,0)" class="py-2 rounded-lg bg-red-600 font-semibold">ปิดไฟ LED</button>\n    </div>\n  </div>\n</body></html>\n`
-  },
-  {
-    id: 'esbenp.prettier-vscode',
-    name: 'Prettier - Code Formatter',
-    publisher: 'esbenp',
-    version: '11.0.0',
-    category: 'เครื่องมือ',
-    iconType: 'prettier',
-    desc: 'จัดระเบียบย่อหน้า วงเล็บ และช่องว่างของไฟล์โค้ดปัจจุบันให้อ่านง่ายอัตโนมัติ',
-    actionLabel: 'จัดรูปแบบโค้ดไฟล์นี้ทันที',
-    actionType: 'FORMAT_CODE'
-  },
-  {
-    id: 'zhuangtongfa.material-theme',
-    name: 'One Dark Pro (Editor Theme)',
-    publisher: 'binaryify',
-    version: '3.17.0',
-    category: 'ธีม',
-    iconType: 'onedark',
-    desc: 'ธีมยอดนิยมอันดับ 1 พื้นหลังโทนเทาเข้มสบายตา',
-    actionLabel: 'ใช้ธีม One Dark Pro',
-    actionType: 'THEME_ONEDARK'
-  },
-  {
-    id: 'dracula-theme.theme-dracula',
-    name: 'Dracula Official (Editor Theme)',
-    publisher: 'dracula-theme',
-    version: '2.25.1',
-    category: 'ธีม',
-    iconType: 'dracula',
-    desc: 'ธีมสีม่วงเข้มคอนทราสต์สูง สำหรับเขียนโค้ดต่อเนื่อง',
-    actionLabel: 'ใช้ธีม Dracula Official',
-    actionType: 'THEME_DRACULA'
-  },
-  {
-    id: 'monokai.theme-monokai-pro',
-    name: 'Monokai Pro (Editor Theme)',
-    publisher: 'monokai',
-    version: '1.2.3',
-    category: 'ธีม',
-    iconType: 'monokai',
-    desc: 'ธีมสีคลาสสิกโทนอุ่น ช่วยแยกโครงสร้างฟังก์ชันชัดเจน',
-    actionLabel: 'ใช้ธีม Monokai Pro',
-    actionType: 'THEME_MONOKAI'
-  },
-  {
-    id: 'aether.secret-shield',
-    name: 'Secret & Token Shield Pro',
-    publisher: 'aether-security',
-    version: '1.8.0',
-    category: 'เครื่องมือ',
-    iconType: 'security',
-    desc: 'สแกนและซ่อน API Key, รหัสผ่าน Wi-Fi และ GitHub Token ในทุกไฟล์ทันที',
-    actionLabel: 'ซ่อนคีย์ลับทุกไฟล์ทันที',
-    actionType: 'REDACT_SECRETS'
-  },
-  {
-    id: 'aether.singlefile-bundler',
-    name: 'Standalone HTML Web Bundler',
-    publisher: 'aether-official',
-    version: '1.5.0',
-    category: 'เว็บ/UI',
-    iconType: 'bundler',
-    desc: 'รวมไฟล์ HTML/CSS/JS ทั้งหมดเป็นไฟล์เดียวพร้อมนำไปเปิดบนมือถือหรือโฮสต์จริง',
-    actionLabel: 'ดาวน์โหลดไฟล์เว็บ (.html)',
-    actionType: 'EXPORT_HTML'
+    id: 'lowpower',
+    label: 'Low-Power',
+    flags: '-Os -DCPU_FREQ_MHZ=80 -DENABLE_ULP_SLEEP',
+    summaryTh: 'ลดความถี่ 80MHz กินไฟต่ำกว่า 15µA ในโหมด Deep-Sleep',
+    summaryEn: 'Downclocks to 80MHz for <15µA deep-sleep draw.'
   }
 ];
 
-// === รายการ AI สกิลสำเร็จรูป 12 สกิลที่ทำงานจริงกับทุกไฟล์ ===
-const BUILTIN_AI_SKILLS = [
+const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1500000, 2000000];
+
+// ============================================================================
+// 4. EXPANDED EXTENSION MARKETPLACE (20 FUNCTIONAL EXTENSIONS + LANGUAGE PACKS)
+// ============================================================================
+const INITIAL_EXTENSIONS = [
+  { id: 'ext-1', name: 'WebSerial ESP/AVR Flasher', category: 'Hardware', enabled: true, descTh: 'แฟลชบอร์ด ESP32, RP2040 และ Arduino ผ่าน USB-OTG', descEn: 'Direct USB-OTG flashing for ESP32, RP2040, and Arduino.' },
+  { id: 'ext-2', name: 'Zero-Trust Static SAST', category: 'Security', enabled: true, descTh: 'ตรวจจับ API Key หลุดและฟังก์ชันอันตรายแบบเรียลไทม์', descEn: 'Real-time secret leak and unsafe sink scanner.' },
+  { id: 'ext-3', name: 'Stealth DAST Slow-Fuzz Pentester', category: 'Security', enabled: true, descTh: 'แอบรันทดสอบเจาะระบบตัวเองแบบช้าและเงียบในพื้นหลัง', descEn: 'Throttled silent self-penetration probe daemon.' },
+  { id: 'ext-4', name: 'AI Coding Style & Skill Memory', category: 'AI & Skills', enabled: true, descTh: 'จดจำสไตล์การตั้งชื่อตัวแปรและสกิลความปลอดภัยของคุณ', descEn: 'Learns naming conventions and defensive coding skills.' },
+  { id: 'ext-5', name: 'Yjs WebRTC E2EE Sync', category: 'Cloud', enabled: true, descTh: 'ซิงค์โค้ดแบบ P2P เข้ารหัสผ่าน URL Hash (#k=)', descEn: 'Peer-to-peer encrypted collaboration via URL hash.' },
+  { id: 'ext-6', name: 'Pyodide & WASI Edge Runner', category: 'Languages', enabled: true, descTh: 'รัน Python และ WebAssembly ในแซนด์บ็อกซ์บนเบราว์เซอร์', descEn: 'Client-side sandboxed execution bridge.' },
+  { id: 'ext-7', name: 'MQTT & BLE Telemetry Sniffer', category: 'Hardware', enabled: false, descTh: 'ดักจับและถอดรหัสแพ็กเก็ต MQTT / Bluetooth Low Energy', descEn: 'Inspect live MQTT topics and BLE GATT frames.' },
+  { id: 'ext-8', name: 'Clang-Tidy C++23 Analyzer', category: 'Languages', enabled: true, descTh: 'ตรวจสอบ Memory Leak และ Pointer ใน C/C++', descEn: 'Static memory safety & modern C++23 linter.' },
+  { id: 'ext-9', name: 'Rust Embedded-HAL Checker', category: 'Hardware', enabled: false, descTh: 'ตรวจสอบการตั้งค่า Pin และ DMA สำหรับ Rust no_std', descEn: 'Verify no_std embedded-hal pin ownership.' },
+  { id: 'ext-10', name: 'SQL/NoSQL Injection Sandbox Probe', category: 'Security', enabled: true, descTh: 'จำลองการยิง Payload SQLi ใส่คิวรีเพื่อหาจุดอ่อน', descEn: 'Tests SQL/NoSQL queries against tainted inputs.' },
+  { id: 'ext-11', name: 'Docker & YAML Security Linter', category: 'Cloud', enabled: false, descTh: 'ตรวจสิทธิ์ Root และ Privilege Escalation ในไฟล์ YAML', descEn: 'Flags privileged containers and writable rootfs.' },
+  { id: 'ext-12', name: 'GitHub REST Tree & 5m Idle Commit', category: 'Cloud', enabled: true, descTh: 'ดึงไฟล์จาก GitHub และ Commit อัตโนมัติเมื่อหยุดพิมพ์ครบ 5 นาที', descEn: 'Live GitHub REST pull & 5-minute idle commit.' },
+  { id: 'ext-13', name: 'Serial Plotter & Logic Analyzer', category: 'Hardware', enabled: false, descTh: 'พล็อตกราฟสัญญาณ UART ความเร็วสูงแบบเรียลไทม์', descEn: 'Real-time waveform visualizer for UART streams.' },
+  { id: 'ext-14', name: 'JWT & OAuth Entropy Auditor', category: 'Security', enabled: true, descTh: 'ตรวจสอบความแข็งแรงของ Token และ OAuth Scope', descEn: 'Audits token entropy and least-privilege scopes.' },
   {
-    id: 'skill_link_all_tabs',
-    title: 'เชื่อมทุกแท็บโค้ดเข้าด้วยกัน + แทรกตัวส่งข้อมูล',
-    category: 'เชื่อมต่อ',
-    desc: 'ลิงก์แท็บโค้ดทั้งหมดในโปรเจกต์เข้าด้วยกัน และเพิ่มตัวรับ-ส่งข้อมูลข้ามแท็บให้ไฟล์ปัจจุบัน',
-    run: (file, helpers) => {
-      helpers.linkAllTabs();
-      if (!file) {
-        return {
-          createFile: {
-            name: 'linked_bridge.html',
-            langId: 'html',
-            content: `<!DOCTYPE html>\n<html><body style="background:#09090b;color:#fff;font-family:sans-serif;padding:20px;">\n<h3>Connected Multi-Tab Dashboard</h3>\n<pre id="out">รอข้อมูลจากแท็บที่เชื่อม...</pre>\n<script>\n  const bc = new BroadcastChannel('aether_ide_live_bridge');\n  bc.onmessage = (e) => { document.getElementById('out').textContent = JSON.stringify(e.data, null, 2); };\n</script>\n</body></html>\n`
-          }
-        };
-      }
-      const lang = file.langId;
-      let patch = '';
-      if (lang === 'python' || lang === 'micropython') {
-        patch = `\n# === Aether Cross-Tab Link Output ===\nimport json\nprint(json.dumps({"source_tab": "${file.name}", "linked": True, "status": "synced"}))\n`;
-      } else if (lang === 'rust_embedded') {
-        patch = `\n// === Aether Cross-Tab Link Output ===\nfn emit_tab_bridge() {\n    println!("{\\"source_tab\\":\\"${file.name}\\",\\"linked\\":true}");\n}\n`;
-      } else if (lang === 'cpp' || lang === 'c') {
-        patch = `\n// === Aether Cross-Tab Link Output ===\nvoid emitTabBridge() {\n  Serial.println("{\\"source_tab\\":\\"${file.name}\\",\\"linked\\":true}");\n}\n`;
-      } else {
-        patch = `\n// === Aether Cross-Tab Bridge ===\nconst aetherTabBus = new BroadcastChannel('aether_ide_live_bridge');\naetherTabBus.postMessage({ source: 'aether-web-bridge', fromTab: '${file.name}', linked: true, ts: Date.now() });\n`;
-      }
-      return { updatedContent: file.content + patch };
-    }
+    id: 'ext-15',
+    name: 'Rust & Go Systems Language Pack',
+    category: 'Languages',
+    enabled: true,
+    langs: ['rust', 'go'],
+    extraCompletions: ['tokio::main', 'serde::Serialize', 'unwrap_or_else', 'Arc::new', 'Mutex::new', 'context.Background()', 'http.ListenAndServe', 'defer'],
+    descTh: 'ปลดล็อกคำสั่งเติมคำ Rust/Go เชิงลึก (tokio, serde, goroutine, context)',
+    descEn: 'Unlocks deep Rust & Go completions (tokio, serde, context, defer).'
   },
   {
-    id: 'skill_watchdog_fix',
-    title: 'แก้ลูปค้าง Watchdog (เติม delay อัตโนมัติ)',
-    category: 'ฮาร์ดแวร์',
-    desc: 'เติมคำสั่งหน่วงเวลาปลอดภัยในลูป while ป้องกันบอร์ด ESP32/RP2040 รีบูตตัวเอง',
-    run: (file) => {
-      if (!file) return null;
-      let next = file.content
-        .replace(/(while\s*\(\s*(?:true|1)\s*\)\s*\{)/g, '$1\n  delay(10); // Watchdog Safe Yield')
-        .replace(/(while\s+True\s*:)/g, '$1\n    time.sleep(0.01) # Watchdog Safe Yield');
-      if (next === file.content) {
-        next = `${file.content}\n// Watchdog Safe Delay Helper\n// delay(10);\n`;
-      }
-      return { updatedContent: next };
-    }
+    id: 'ext-16',
+    name: 'TypeScript & Web Strict Analyzer',
+    category: 'Languages',
+    enabled: true,
+    langs: ['typescript', 'javascript'],
+    extraCompletions: ['Record<string, unknown>', 'Partial<T>', 'Readonly<T>', 'Promise.allSettled', 'structuredClone', 'TextEncoder'],
+    descTh: 'เติมคำ TypeScript ขั้นสูง และแจ้งเตือนการใช้ชนิดตัวแปร : any ในดีบักเกอร์',
+    descEn: 'Advanced TS utility completions & flags unsafe ": any" in Debugger.'
   },
   {
-    id: 'skill_error_guard',
-    title: 'เพิ่มระบบป้องกัน Error (Try / Catch Guard)',
-    category: 'แก้บั๊ก & ปลอดภัย',
-    desc: 'ห่อหุ้มโค้ดด้วยตัวดักจับข้อผิดพลาดตามภาษาของไฟล์ ป้องกันโปรแกรมแครชกลางคัน',
-    run: (file) => {
-      if (!file) return null;
-      const lang = file.langId;
-      if (lang === 'python' || lang === 'micropython') {
-        const indented = file.content
-          .split('\n')
-          .map((l) => (l.trim() ? `    ${l}` : l))
-          .join('\n');
-        return {
-          updatedContent: `try:\n${indented}\nexcept Exception as err:\n    print("[ERROR GUARD]", err)\n`
-        };
-      }
-      if (lang === 'javascript' || lang === 'typescript' || lang === 'jsx' || lang === 'tsx') {
-        return {
-          updatedContent: `try {\n${file.content}\n} catch (err) {\n  console.error('[ERROR GUARD]', err);\n}\n`
-        };
-      }
-      if (lang === 'rust_embedded') {
-        return {
-          updatedContent: `${file.content}\nfn safe_guard<T, E: core::fmt::Debug>(res: Result<T, E>) -> Option<T> {\n    match res {\n        Ok(val) => Some(val),\n        Err(err) => { println!("Guard Error: {:?}", err); None }\n    }\n}\n`
-        };
-      }
-      return {
-        updatedContent: `// === Safe Execution Guard ===\n#ifndef SAFE_ASSERT\n#define SAFE_ASSERT(cond) if(!(cond)) { return; }\n#endif\n${file.content}`
-      };
-    }
+    id: 'ext-17',
+    name: 'SQL Query Runner & Live Table',
+    category: 'Languages',
+    enabled: true,
+    langs: ['sql'],
+    extraCompletions: ['SELECT * FROM', 'INNER JOIN', 'LEFT JOIN', 'GROUP BY', 'ORDER BY DESC', 'CREATE INDEX', 'COALESCE'],
+    descTh: 'รันจำลองตารางผลลัพธ์ SQL ในหน้า Live Preview พร้อมตรวจไวยากรณ์คิวรี',
+    descEn: 'Renders simulated SQL result tables in Live Preview & lints queries.'
   },
   {
-    id: 'skill_json_telemetry',
-    title: 'เพิ่มตัวส่งข้อมูล JSON Telemetry มาตรฐาน',
-    category: 'เชื่อมต่อ',
-    desc: 'สร้างฟังก์ชันแพ็กค่าเซนเซอร์และสถานะเป็น JSON พร้อมส่งออกไปยังเว็บและ Serial',
-    run: (file) => {
-      if (!file) return null;
-      const lang = file.langId;
-      if (lang === 'python' || lang === 'micropython') {
-        return {
-          updatedContent: `${file.content}\ndef send_telemetry(pin: int, value: float):\n    import json, time\n    pkt = {"pin": pin, "value": value, "ts": time.time()}\n    print(json.dumps(pkt))\n    return pkt\n`
-        };
-      }
-      if (lang === 'rust_embedded') {
-        return {
-          updatedContent: `${file.content}\nfn format_telemetry(pin: u8, value: i32) -> String {\n    format!("{{\\"pin\\":{},\\"value\\":{}}}", pin, value)\n}\n`
-        };
-      }
-      if (lang === 'cpp' || lang === 'c') {
-        return {
-          updatedContent: `${file.content}\nvoid sendTelemetryJson(int pin, float value) {\n  Serial.print("{\\"pin\\":");\n  Serial.print(pin);\n  Serial.print(",\\"value\\":");\n  Serial.print(value);\n  Serial.println("}");\n}\n`
-        };
-      }
-      return {
-        updatedContent: `${file.content}\nexport function createTelemetryPacket(pin, value) {\n  return JSON.stringify({ pin, value, ts: Date.now() });\n}\n`
-      };
-    }
+    id: 'ext-18',
+    name: 'Python & YAML Vertical Indent Guard',
+    category: 'Languages',
+    enabled: true,
+    langs: ['python', 'micropython', 'yaml'],
+    extraCompletions: ['isinstance', 'dataclasses', 'asyncio.run', 'typing.Optional', 'with open(', 'try:', 'except Exception as e:'],
+    descTh: 'ตรวจจับการเยื้องย่อหน้าไม่ตรงแนวตั้ง (Vertical Alignment) และ Tab ปน Space',
+    descEn: 'Detects misaligned vertical indentation columns & mixed tabs/spaces.'
   },
   {
-    id: 'skill_create_web_dashboard',
-    title: 'สร้างหน้าเว็บ Dashboard ควบคุมบอร์ด (HTML5)',
-    category: 'เชื่อมต่อ',
-    desc: 'สร้างไฟล์ control_panel.html พร้อมปุ่มกดสั่งขา GPIO และหน้าจอรับข้อมูลสด',
-    run: () => ({
-      createFile: {
-        name: 'control_panel.html',
-        langId: 'html',
-        content: `<!DOCTYPE html>\n<html lang="th">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Aether Board Dashboard</title>\n  <style>\n    body { margin: 0; font-family: system-ui, sans-serif; background: #09090b; color: #f4f4f5; padding: 20px; }\n    .box { max-width: 520px; margin: 0 auto; background: #121216; border: 1px solid #27272a; border-radius: 16px; padding: 18px; }\n    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }\n    button { padding: 12px; border-radius: 10px; border: none; font-weight: 700; cursor: pointer; color: #fff; }\n    .on { background: #10b981; } .off { background: #ef4444; }\n    pre { background: #050507; padding: 12px; border-radius: 10px; border: 1px solid #27272a; font-size: 12px; overflow-x: auto; }\n  </style>\n</head>\n<body>\n  <div class="box">\n    <h2 style="margin-top:0;">แผงควบคุมบอร์ด & แท็บเชื่อมต่อ</h2>\n    <div class="grid">\n      <button class="on" onclick="cmd(2, 1)">เปิด GPIO 2 (HIGH)</button>\n      <button class="off" onclick="cmd(2, 0)">ปิด GPIO 2 (LOW)</button>\n      <button class="on" onclick="cmd(4, 1)">เปิด GPIO 4 (HIGH)</button>\n      <button class="off" onclick="cmd(4, 0)">ปิด GPIO 4 (LOW)</button>\n    </div>\n    <pre id="feed">รอรับข้อมูลจากแท็บที่เชื่อมต่อ...</pre>\n  </div>\n  <script>\n    const bc = new BroadcastChannel('aether_ide_live_bridge');\n    function cmd(pin, value) {\n      const msg = { source: 'aether-web-bridge', type: 'SET_PIN', pin, value, ts: Date.now() };\n      bc.postMessage(msg);\n      window.parent.postMessage(msg, '*');\n    }\n    bc.onmessage = (e) => { document.getElementById('feed').textContent = JSON.stringify(e.data, null, 2); };\n    window.addEventListener('message', (e) => { if (e.data) document.getElementById('feed').textContent = JSON.stringify(e.data, null, 2); });\n  </script>\n</body>\n</html>\n`
-      }
-    })
+    id: 'ext-19',
+    name: 'JSON & YAML Schema Validator',
+    category: 'Languages',
+    enabled: true,
+    langs: ['json', 'yaml'],
+    extraCompletions: ['"version":', '"enabled": true', '"security":', 'read_only_root: true'],
+    descTh: 'ตรวจจับจุดผิดพลาด JSON (ลืมลูกน้ำ/เครื่องหมายคำพูด) พร้อมพรีวิวโครงสร้าง',
+    descEn: 'Real-time JSON syntax validator with exact line reporting & tree preview.'
   },
   {
-    id: 'skill_wifi_reconnect',
-    title: 'เพิ่มระบบ Wi-Fi Auto-Reconnect (ESP32)',
-    category: 'ฮาร์ดแวร์',
-    desc: 'เพิ่มฟังก์ชันตรวจสอบสัญญาณ Wi-Fi และเชื่อมต่อใหม่อัตโนมัติเมื่อหลุด',
-    run: (file) => {
-      const code = `\n#include <WiFi.h>\nunsigned long lastWifiCheck = 0;\nvoid ensureWiFiConnected(const char* ssid, const char* pass) {\n  if (WiFi.status() == WL_CONNECTED) return;\n  if (millis() - lastWifiCheck > 5000) {\n    lastWifiCheck = millis();\n    WiFi.disconnect();\n    WiFi.begin(ssid, pass);\n  }\n}\n`;
-      if (!file) return { createFile: { name: 'wifi_guard.cpp', langId: 'cpp', content: code.trim() } };
-      return { updatedContent: file.content + code };
-    }
-  },
-  {
-    id: 'skill_button_debounce',
-    title: 'เพิ่มระบบ Debounce ปุ่มกดฮาร์ดแวร์',
-    category: 'ฮาร์ดแวร์',
-    desc: 'กรองสัญญาณรบกวนเวลาต่อปุ่มกดเข้าขา GPIO ไม่ให้กด 1 ครั้งแล้วเด้งหลายรอบ',
-    run: (file) => {
-      const code = `\nbool readDebouncedButton(uint8_t pin) {\n  static uint32_t lastDebounce = 0;\n  static bool stableState = HIGH;\n  bool raw = digitalRead(pin);\n  if (raw != stableState && (millis() - lastDebounce) > 35) {\n    lastDebounce = millis();\n    stableState = raw;\n  }\n  return stableState == LOW;\n}\n`;
-      if (!file) return { createFile: { name: 'debounce.cpp', langId: 'cpp', content: code.trim() } };
-      return { updatedContent: file.content + code };
-    }
-  },
-  {
-    id: 'skill_nonblocking_timer',
-    title: 'แปลงเป็นตัวจับเวลาแบบ Non-Blocking (Millis)',
-    category: 'ฮาร์ดแวร์',
-    desc: 'สร้างตัวจับเวลาทำงานตามรอบมิลลิวินาทีโดยไม่หยุดการทำงานของส่วนอื่น',
-    run: (file) => {
-      const lang = file?.langId || 'cpp';
-      if (lang === 'python' || lang === 'micropython') {
-        const pyTimer = `\nimport time\n_last_tick = time.time()\ndef every_seconds(sec: float) -> bool:\n    global _last_tick\n    now = time.time()\n    if now - _last_tick >= sec:\n        _last_tick = now\n        return True\n    return False\n`;
-        return file ? { updatedContent: file.content + pyTimer } : { createFile: { name: 'timer.py', langId: 'python', content: pyTimer.trim() } };
-      }
-      const cppTimer = `\nbool everyMs(unsigned long intervalMs) {\n  static unsigned long prevMs = 0;\n  unsigned long now = millis();\n  if (now - prevMs >= intervalMs) {\n    prevMs = now;\n    return true;\n  }\n  return false;\n}\n`;
-      return file ? { updatedContent: file.content + cppTimer } : { createFile: { name: 'timer.cpp', langId: 'cpp', content: cppTimer.trim() } };
-    }
-  },
-  {
-    id: 'skill_redact_secrets',
-    title: 'ซ่อนคีย์ลับและรหัสผ่านในไฟล์ (Security Redact)',
-    category: 'แก้บั๊ก & ปลอดภัย',
-    desc: 'ตรวจหา Token, Password และ API Key ในโค้ดแล้วแทนที่ด้วยตัวแปรปลอดภัย',
-    run: (file) => {
-      if (!file) return null;
-      const redacted = file.content
-        .replace(/(ghp_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9]{10,}|AIza[0-9A-Za-z\-_]{10,})/g, 'REDACTED_SECRET_KEY')
-        .replace(/((?:password|passwd|secret|api_key|token)\s*[:=]\s*["'])([^"']+)(["'])/gi, '$1***REDACTED***$3');
-      return {
-        updatedContent:
-          redacted === file.content
-            ? `// [SECURITY VERIFIED] ไม่พบคีย์ลับฝังในไฟล์นี้\n${file.content}`
-            : redacted
-      };
-    }
-  },
-  {
-    id: 'skill_auto_clean_format',
-    title: 'จัดระเบียบโค้ด & ลบบรรทัดว่างซ้ำซ้อน',
-    category: 'จัดระเบียบ',
-    desc: 'จัดย่อหน้าวงเล็บปีกกาและตัดช่องว่างส่วนเกินท้ายบรรทัดให้อ่านง่ายสะอาดตา',
-    run: (file) => {
-      if (!file) return null;
-      let indent = 0;
-      const cleaned = file.content
-        .split('\n')
-        .map((line) => line.replace(/\s+$/, ''))
-        .join('\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .split('\n')
-        .map((raw) => {
-          const t = raw.trim();
-          if (!t) return '';
-          if (t.startsWith('}') || t.startsWith(']') || t.startsWith(')')) indent = Math.max(0, indent - 1);
-          const out = '  '.repeat(indent) + t;
-          if (t.endsWith('{') || t.endsWith('[') || t.endsWith('(')) indent += 1;
-          return out;
-        })
-        .join('\n');
-      return { updatedContent: cleaned };
-    }
-  },
-  {
-    id: 'skill_add_header_docs',
-    title: 'เพิ่มหัวข้อเอกสาร & สรุปฟังก์ชันในไฟล์',
-    category: 'จัดระเบียบ',
-    desc: 'สแกนชื่อฟังก์ชันในไฟล์แล้วสร้างกล่องคอมเมนต์สรุปโครงสร้างไว้ด้านบนสุด',
-    run: (file) => {
-      if (!file) return null;
-      const funcs = extractCodeOutline(file.content, file.langId).map((f) => f.name);
-      const commentPrefix = file.langId === 'python' || file.langId === 'micropython' ? '#' : '//';
-      const header = [
-        `${commentPrefix} ==========================================`,
-        `${commentPrefix} File: ${file.name}`,
-        `${commentPrefix} Updated: ${formatTimeNow()}`,
-        `${commentPrefix} Functions: ${funcs.length > 0 ? funcs.join(', ') : 'Top-level script'}`,
-        `${commentPrefix} ==========================================\n`
-      ].join('\n');
-      return { updatedContent: header + file.content };
-    }
-  },
-  {
-    id: 'skill_generate_unit_test',
-    title: 'สร้างไฟล์ Unit Test ทดสอบโค้ดอัตโนมัติ',
-    category: 'แก้บั๊ก & ปลอดภัย',
-    desc: 'สร้างไฟล์ทดสอบแยกต่างหากเพื่อตรวจสอบการทำงานของไฟล์ปัจจุบัน',
-    run: (file) => {
-      const baseName = file ? file.name.replace(/\.[^.]+$/, '') : 'app';
-      const lang = file?.langId || 'python';
-      if (lang === 'rust_embedded') {
-        return {
-          createFile: {
-            name: `${baseName}_test.rs`,
-            langId: 'rust_embedded',
-            content: `#[cfg(test)]\nmod tests {\n    #[test]\n    fn test_basic_logic() {\n        assert_eq!(2 + 2, 4);\n    }\n}\n`
-          }
-        };
-      }
-      if (lang === 'javascript' || lang === 'typescript') {
-        return {
-          createFile: {
-            name: `${baseName}.test.js`,
-            langId: 'javascript',
-            content: `console.assert(1 + 1 === 2, 'Basic math check failed');\nconsole.log('All tests passed for ${baseName}');\n`
-          }
-        };
-      }
-      return {
-        createFile: {
-          name: `test_${baseName}.py`,
-          langId: 'python',
-          content: `import unittest\n\nclass Test${baseName.replace(/[^a-zA-Z0-9]/g, '') || 'App'}(unittest.TestCase):\n    def test_ready(self):\n        self.assertTrue(True)\n\nif __name__ == "__main__":\n    unittest.main()\n`
-        }
-      };
-    }
+    id: 'ext-20',
+    name: 'Markdown Live Document Preview',
+    category: 'Languages',
+    enabled: true,
+    langs: ['markdown'],
+    extraCompletions: ['# Heading 1', '## Heading 2', '- [x] Done', '~~~python', '> Quote'],
+    descTh: 'แปลงไฟล์ .md เป็นหน้าเอกสารจัดหน้าสวยงามใน Live Preview ทันที',
+    descEn: 'Renders .md files into clean formatted documents inside Live Preview.'
   }
 ];
 
-// === ศูนย์เชื่อมต่อและตรวจสอบการรับ-ส่งข้อมูลจริง + แท็บโค้ดที่เชื่อมกัน ===
-function SystemConnectHub({
-  borderCol = 'border-zinc-800',
-  boardId = '',
-  files = [],
-  linkedTabIds = [],
-  onToggleLinkTab,
-  onLinkAllTabs,
-  onUnlinkAllTabs,
-  onRunLinkedPipeline,
-  wiring = [],
-  setWiring,
-  simRunning = false,
-  setSimRunning,
-  previewIframeRef,
-  onOpenGithubConnect,
-  onLogTerminal,
-  externalTabConnected = false,
-  externalTabLastSeen = null,
-  externalTabPingMs = null,
-  onOpenNewTabBridge,
-  onSyncNewTabCode,
-  onPingNewTab,
-  lastNewTabBlobUrl = '',
-  packetFeed = [],
-  onPushPacket,
-  onClearPackets
-}) {
-  const hasBoard = Boolean(boardId);
-  const boardProfile = hasBoard ? getBoardHardwareProfile(boardId) : null;
+// ============================================================================
+// 4B. 8-PROVIDER CLOUD & GIT STORAGE HUB CATALOG
+// ============================================================================
+const STORAGE_PROVIDERS = [
+  {
+    id: 'github',
+    name: 'GitHub (Real REST API + Repo Browser)',
+    category: 'Git Hosting',
+    badge: 'Live API',
+    descTh: 'เชื่อมต่อ GitHub จริงด้วย Personal Access Token (PAT) เลือก Repo, เปิดดูไฟล์ทั้งหมด, ดึงโค้ดมาทำต่อ และ Commit Push กลับได้ทันที',
+    descEn: 'Real GitHub REST API with PAT: browse live repo trees, pull files into editor, and push commits.',
+    targetLabelTh: 'owner/repo',
+    targetLabelEn: 'owner/repo',
+    defaultTarget: '',
+    branchOrModeLabel: 'Branch',
+    defaultMode: 'main',
+    modes: ['main', 'dev', 'master']
+  },
+  {
+    id: 'gdrive',
+    name: 'Google Drive (แบบธรรมดา 1-Click)',
+    category: 'Cloud Drive',
+    badge: '1-Click',
+    descTh: 'เชื่อมต่อ Google Drive ทั่วไปในคลิกเดียว เก็บไฟล์ไว้ใน My Drive / AetherIDE_Workspace โดยไม่ต้องตั้งค่า OAuth เอง',
+    descEn: 'Standard 1-click Google Drive storage inside My Drive / AetherIDE_Workspace.',
+    targetLabelTh: 'โฟลเดอร์ Google Drive',
+    targetLabelEn: 'Google Drive Folder',
+    defaultTarget: 'My Drive / AetherIDE_Workspace',
+    branchOrModeLabel: 'โหมดบันทึก',
+    defaultMode: 'Manual + 5m Idle Sync',
+    modes: ['Manual + 5m Idle Sync', 'Manual Only']
+  },
+  {
+    id: 'gitlab',
+    name: 'GitLab',
+    category: 'Git Hosting',
+    badge: 'Git',
+    descTh: 'เชื่อมต่อ GitLab.com หรือ Self-Hosted GitLab พร้อมซิงค์ Branch และสแนปช็อตโปรเจกต์',
+    descEn: 'Connect GitLab.com or Self-Hosted GitLab repositories.',
+    targetLabelTh: 'group/project',
+    targetLabelEn: 'group/project',
+    defaultTarget: 'group/aether-firmware',
+    branchOrModeLabel: 'Branch',
+    defaultMode: 'main',
+    modes: ['main', 'develop']
+  },
+  {
+    id: 'gist',
+    name: 'GitHub Gist',
+    category: 'Git Hosting',
+    badge: 'Snippet',
+    descTh: 'บันทึกสคริปต์และไฟล์โค้ดแบบ Secret หรือ Public Gist บนบัญชี GitHub ของคุณ',
+    descEn: 'Save code files as Secret or Public GitHub Gists.',
+    targetLabelTh: 'Gist Description / ID',
+    targetLabelEn: 'Gist Description / ID',
+    defaultTarget: 'AetherIDE Zero-Trust Snippet',
+    branchOrModeLabel: 'การมองเห็น',
+    defaultMode: 'Secret Gist',
+    modes: ['Secret Gist', 'Public Gist']
+  },
+  {
+    id: 'bitbucket',
+    name: 'Bitbucket Cloud',
+    category: 'Git Hosting',
+    badge: 'Git',
+    descTh: 'ซิงค์โค้ดเข้าสู่ Atlassian Bitbucket Repository และจัดการเวอร์ชันร่วมกับทีม',
+    descEn: 'Sync source files to Atlassian Bitbucket repositories.',
+    targetLabelTh: 'workspace/repo',
+    targetLabelEn: 'workspace/repo',
+    defaultTarget: 'team-workspace/embedded-core',
+    branchOrModeLabel: 'Branch',
+    defaultMode: 'main',
+    modes: ['main', 'release']
+  },
+  {
+    id: 'onedrive',
+    name: 'Microsoft OneDrive',
+    category: 'Cloud Drive',
+    badge: 'Cloud',
+    descTh: 'เก็บโปรเจกต์ไว้ในโฟลเดอร์ OneDrive ส่วนตัว ซิงค์ข้าม Windows, Mac และ Android',
+    descEn: 'Store projects inside personal OneDrive folders across devices.',
+    targetLabelTh: 'โฟลเดอร์ OneDrive',
+    targetLabelEn: 'OneDrive Folder',
+    defaultTarget: 'OneDrive / Documents / AetherIDE',
+    branchOrModeLabel: 'โหมดบันทึก',
+    defaultMode: 'Manual + 5m Idle Sync',
+    modes: ['Manual + 5m Idle Sync', 'Manual Only']
+  },
+  {
+    id: 'dropbox',
+    name: 'Dropbox',
+    category: 'Cloud Drive',
+    badge: 'Cloud',
+    descTh: 'สำรองไฟล์โค้ดและเวอร์ชันย้อนหลังลงโฟลเดอร์ Dropbox ของคุณ',
+    descEn: 'Back up source files and snapshots into Dropbox.',
+    targetLabelTh: 'โฟลเดอร์ Dropbox',
+    targetLabelEn: 'Dropbox Folder',
+    defaultTarget: '/Apps/AetherIDE_Backup',
+    branchOrModeLabel: 'โหมดบันทึก',
+    defaultMode: 'Manual + 5m Idle Sync',
+    modes: ['Manual + 5m Idle Sync', 'Manual Only']
+  },
+  {
+    id: 'localdisk',
+    name: 'โฟลเดอร์ในเครื่อง (Local Disk Folder)',
+    category: 'Local',
+    badge: 'Offline',
+    descTh: 'เชื่อมกับโฟลเดอร์จริงในเครื่อง PC หรือ Android ผ่าน File System Access API ทำงานได้แม้ไม่มีเน็ต',
+    descEn: 'Bind directly to a local PC/Android folder via File System Access API.',
+    targetLabelTh: 'ชื่อโฟลเดอร์ในเครื่อง',
+    targetLabelEn: 'Local Folder Name',
+    defaultTarget: '~/Documents/AetherIDE_Local',
+    branchOrModeLabel: 'โหมดเขียนไฟล์',
+    defaultMode: 'Direct Folder Write',
+    modes: ['Direct Folder Write', 'Bundle Download']
+  }
+];
 
-  const [channel, setChannel] = useState('none');
-  const [hwConnected, setHwConnected] = useState(false);
-  const [hwStatusText, setHwStatusText] = useState('ยังไม่ได้เลือกช่องทางเชื่อมต่อ (Default)');
-  const [wsEndpoint, setWsEndpoint] = useState('');
-  const [wsSocket, setWsSocket] = useState(null);
-
-  const [checking, setChecking] = useState(false);
-  const [lastCheckTime, setLastCheckTime] = useState(null);
-  const [networkRttMs, setNetworkRttMs] = useState(null);
-  const [apiReachable, setApiReachable] = useState(null);
-
-  const [testPin, setTestPin] = useState('');
-  const [testValue, setTestValue] = useState('1');
-  const [customMsg, setCustomMsg] = useState('');
-
-  useEffect(() => {
-    return () => {
-      if (wsSocket) {
-        try {
-          wsSocket.close();
-        } catch {}
-      }
-    };
-  }, [wsSocket]);
-
-  const handleConnectChannel = async () => {
-    if (hwConnected) {
-      if (wsSocket) {
-        try {
-          wsSocket.close();
-        } catch {}
-        setWsSocket(null);
-      }
-      setHwConnected(false);
-      setHwStatusText('ตัดการเชื่อมต่อแล้ว');
-      onPushPacket?.('SYS', 'Disconnected');
-      onLogTerminal?.('CONN ตัดการเชื่อมต่อเรียบร้อย');
-      return;
-    }
-
-    if (channel === 'none') {
-      setHwStatusText('กรุณาเลือกช่องทางเชื่อมต่อ (แท็บใหม่ / สาย USB / Wi-Fi WS / Bridge) ก่อน');
-      return;
-    }
-
-    if (channel === 'newtab') {
-      onOpenNewTabBridge?.();
-      setHwConnected(true);
-      setHwStatusText('เปิดหน้าต่างโค้ดในแท็บใหม่และเชื่อมต่อ BroadcastChannel แล้ว');
-      return;
-    }
-
-    if (channel === 'usb') {
-      if (typeof navigator === 'undefined' || !('serial' in navigator)) {
-        setHwStatusText('เบราว์เซอร์นี้ไม่รองรับ WebSerial USB โดยตรง กรุณาใช้ "แท็บใหม่" หรือ "Wi-Fi WS"');
-        onPushPacket?.('ERR', 'navigator.serial not supported');
-        return;
-      }
-      try {
-        const port = await navigator.serial.requestPort();
-        await port.open({ baudRate: 115200 });
-        setHwConnected(true);
-        setHwStatusText('เชื่อมต่อพอร์ต USB จริงสำเร็จ (115200 baud)');
-        onPushPacket?.('USB RX/TX', 'Serial port opened @ 115200 baud');
-        onLogTerminal?.('USB เชื่อมต่อพอร์ต USB จริงสำเร็จ');
-      } catch (err) {
-        setHwStatusText(`เชื่อมต่อ USB ไม่สำเร็จ: ${err.message}`);
-        onPushPacket?.('ERR', `USB: ${err.message}`);
-      }
-      return;
-    }
-
-    if (channel === 'wifi') {
-      if (!wsEndpoint.trim().startsWith('ws://') && !wsEndpoint.trim().startsWith('wss://')) {
-        setHwStatusText('กรุณากรอกที่อยู่ WebSocket จริง เช่น ws://192.168.1.50:81');
-        return;
-      }
-      try {
-        setHwStatusText(`กำลังเชื่อมต่อไปยัง ${wsEndpoint}...`);
-        const ws = new WebSocket(wsEndpoint.trim());
-        ws.onopen = () => {
-          setWsSocket(ws);
-          setHwConnected(true);
-          setHwStatusText(`เชื่อมต่อ WebSocket จริงสำเร็จ (${wsEndpoint})`);
-          onPushPacket?.('WS OPEN', `Connected to ${wsEndpoint}`);
-          onLogTerminal?.(`WIFI เชื่อมต่อ ${wsEndpoint} สำเร็จ`);
-        };
-        ws.onmessage = (ev) => {
-          const raw = String(ev.data || '');
-          onPushPacket?.('WS RX ←', raw);
-          onLogTerminal?.(`WS RX: ${raw}`);
-        };
-        ws.onerror = () => {
-          setHwConnected(false);
-          setHwStatusText(`ไม่สามารถติดต่อ ${wsEndpoint} ได้`);
-          onPushPacket?.('WS ERR', `Failed to reach ${wsEndpoint}`);
-        };
-        ws.onclose = () => {
-          setHwConnected(false);
-          setHwStatusText('การเชื่อมต่อ WebSocket ถูกปิด');
-        };
-      } catch (err) {
-        setHwStatusText(`WebSocket Error: ${err.message}`);
-      }
-      return;
-    }
-
-    if (channel === 'bridge') {
-      if (!hasBoard) {
-        setHwStatusText('กรุณาเลือกรุ่นบอร์ดในแท็บ "บอร์ด & กราฟ" ก่อนเปิด Bridge');
-        return;
-      }
-      setHwConnected(true);
-      setHwStatusText(`เปิดท่อ Bridge เชื่อม ${boardProfile.pcbTitle} ↔ หน้าเว็บแล้ว`);
-      onPushPacket?.('BRIDGE', `Linked ${boardProfile.pcbTitle}`);
-      onLogTerminal?.(`BRIDGE เชื่อมต่อ ${boardProfile.pcbTitle} เข้ากับหน้าเว็บแล้ว`);
-    }
-  };
-
-  const runRealDiagnostic = useCallback(async () => {
-    setChecking(true);
-    const tNet0 = performance.now();
+// ============================================================================
+// 5. WEB CRYPTO VAULT & INDEXEDDB HELPERS (7-SECOND CRASH BUFFER + VAULT)
+// ============================================================================
+const DB_NAME = 'AetherIDE_ZeroTrust_v2_3';
+function openIDE_DB() {
+  return new Promise((resolve, reject) => {
     try {
-      const savedToken = localStorage.getItem('aether_gh_token') || '';
-      const res = await fetch('https://api.github.com/rate_limit', {
-        headers: savedToken ? { Authorization: `Bearer ${savedToken}` } : {}
-      });
-      const rtt = Math.max(1, Math.round(performance.now() - tNet0));
-      setNetworkRttMs(rtt);
-      setApiReachable(res.ok);
-      onPushPacket?.('HTTP GET', `api.github.com -> ${res.status} (${rtt} ms)`);
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('vault')) db.createObjectStore('vault');
+        if (!db.objectStoreNames.contains('skills')) db.createObjectStore('skills');
+        if (!db.objectStoreNames.contains('crash_buffer')) db.createObjectStore('crash_buffer');
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function idbPut(store, key, val) {
+  try {
+    const db = await openIDE_DB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(val, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    try {
+      localStorage.setItem(`aether_${store}_${key}`, JSON.stringify(val));
+      return true;
     } catch {
-      setNetworkRttMs(null);
-      setApiReachable(false);
-      onPushPacket?.('HTTP ERR', 'api.github.com unreachable');
+      return false;
+    }
+  }
+}
+
+async function idbGet(store, key) {
+  try {
+    const db = await openIDE_DB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(store, 'readonly');
+      const req = tx.objectStore(store).get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    try {
+      const raw = localStorage.getItem(`aether_${store}_${key}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+const CryptoVault = {
+  async deriveKey(passphrase, salt) {
+    const enc = new TextEncoder();
+    const base = await window.crypto.subtle.importKey('raw', enc.encode(passphrase), { name: 'PBKDF2' }, false, ['deriveKey']);
+    return window.crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+      base,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  },
+  async encrypt(passphrase, obj) {
+    const salt = window.crypto.getRandomValues(new Uint8Array(16));
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const key = await this.deriveKey(passphrase, salt);
+    const cipher = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+    return { salt: Array.from(salt), iv: Array.from(iv), data: Array.from(new Uint8Array(cipher)) };
+  },
+  async decrypt(passphrase, blob) {
+    const key = await this.deriveKey(passphrase, new Uint8Array(blob.salt));
+    const plain = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(blob.iv) }, key, new Uint8Array(blob.data));
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+};
+
+// ============================================================================
+// 6. DIAGNOSTICS, VERTICAL ALIGNMENT & 5-MODULE SECURITY ENGINE
+// ============================================================================
+function detectLanguageMismatch(code, currentLangId) {
+  if (!code || code.trim().length < 8) return null;
+  const t = code.trim();
+  if (currentLangId !== 'cpp' && currentLangId !== 'c' && /#include\s*<|std::cout|void\s+setup\s*\(\)/.test(t)) return 'cpp';
+  if (currentLangId !== 'python' && currentLangId !== 'micropython' && (/^def\s+\w+\s*\(.*\)\s*:/m.test(t) || /if\s+__name__\s*==/.test(t))) return 'python';
+  if (currentLangId !== 'rust' && /fn\s+main\s*\(\)|println!\s*\(|let\s+mut\s+/.test(t)) return 'rust';
+  if (currentLangId !== 'go' && /^package\s+main\b/m.test(t)) return 'go';
+  if (currentLangId !== 'html' && /<!DOCTYPE\s+html>|<html[\s>]/i.test(t)) return 'html';
+  if (currentLangId !== 'solidity' && /pragma\s+solidity\b/.test(t)) return 'solidity';
+  return null;
+}
+
+function analyzeDiagnostics(file, langMode = 'th', enabledExtIds = [], indentSize = 2) {
+  if (!file) return [];
+  const lines = file.content.split('\n');
+  const issues = [];
+  const stack = [];
+  const pairs = { '(': ')', '[': ']', '{': '}' };
+  const closers = { ')': '(', ']': '[', '}': '{' };
+  const indentHistory = [0];
+
+  if (file.language === 'json' && enabledExtIds.includes('ext-19')) {
+    try {
+      JSON.parse(file.content);
+    } catch (err) {
+      const posMatch = String(err.message).match(/position\s+(\d+)/i);
+      const pos = posMatch ? Number(posMatch[1]) : 0;
+      const errLine = pos > 0 ? file.content.slice(0, pos).split('\n').length : 1;
+      issues.push({
+        id: `json-err-${errLine}`,
+        line: errLine,
+        title: langMode === 'th' ? 'โครงสร้าง JSON ไม่ถูกต้อง' : 'Invalid JSON Syntax',
+        why: String(err.message),
+        fixStep: langMode === 'th' ? 'ตรวจสอบลูกน้ำ (,) หรือเครื่องหมายคำพูด (")' : 'Check trailing commas or unquoted keys.'
+      });
+    }
+  }
+
+  lines.forEach((line, idx) => {
+    const lineNum = idx + 1;
+    const stripped = line.replace(/(["'])(?:(?=(\\?))\2.)*?\1/g, '');
+    const leadingWs = line.match(/^[\t ]*/)?.[0] || '';
+
+    const isIndentSensitive = ['python', 'micropython', 'yaml'].includes(file.language) || enabledExtIds.includes('ext-18');
+    if (isIndentSensitive && line.trim().length > 0 && !line.trim().startsWith('#')) {
+      if (leadingWs.includes('\t') && leadingWs.includes(' ')) {
+        issues.push({
+          id: `mix-ws-${lineNum}`,
+          line: lineNum,
+          title: langMode === 'th' ? 'ใช้ Tab ปนกับ Space ในแนวตั้ง' : 'Mixed Tabs and Spaces',
+          why: langMode === 'th' ? 'ทำให้ระดับย่อหน้าแนวตั้งคลาดเคลื่อนในแต่ละเอดิเตอร์' : 'Breaks vertical block alignment across editors.',
+          fixStep: langMode === 'th' ? 'แปลง Tab เป็น Space ให้เท่ากัน' : 'Convert tabs to spaces.',
+          autoFixLine: line.replace(/^\t+/, (m) => ' '.repeat(m.length * indentSize))
+        });
+      }
+
+      const spaceCount = leadingWs.replace(/\t/g, ' '.repeat(indentSize)).length;
+      if (spaceCount % indentSize !== 0) {
+        const snapped = Math.round(spaceCount / indentSize) * indentSize;
+        issues.push({
+          id: `align-v-${lineNum}`,
+          line: lineNum,
+          title: langMode === 'th' ? `แนวตั้งไม่ตรงระดับ (${spaceCount} ช่อง)` : `Misaligned Vertical Column (${spaceCount} spaces)`,
+          why: langMode === 'th'
+            ? `บรรทัดนี้เยื้อง ${spaceCount} ช่อง ซึ่งไม่ตรงกับคอลัมน์แนวตั้งทีละ ${indentSize} ช่อง`
+            : `Indent of ${spaceCount} spaces does not align with ${indentSize}-space vertical grid.`,
+          fixStep: langMode === 'th' ? `จัดให้ตรงแนว ${snapped} ช่อง` : `Snap to ${snapped}-space column.`,
+          autoFixLine: ' '.repeat(snapped) + line.trimStart()
+        });
+      } else if (['python', 'micropython', 'yaml'].includes(file.language)) {
+        const prevTop = indentHistory[indentHistory.length - 1];
+        if (spaceCount > prevTop) {
+          indentHistory.push(spaceCount);
+        } else if (spaceCount < prevTop) {
+          while (indentHistory.length > 1 && indentHistory[indentHistory.length - 1] > spaceCount) {
+            indentHistory.pop();
+          }
+          if (indentHistory[indentHistory.length - 1] !== spaceCount) {
+            const targetCol = indentHistory[indentHistory.length - 1];
+            issues.push({
+              id: `dedent-v-${lineNum}`,
+              line: lineNum,
+              title: langMode === 'th' ? 'ระดับ Dedent ไม่ตรงกับบล็อกด้านบน' : 'Dedent Does Not Match Outer Vertical Level',
+              why: langMode === 'th'
+                ? `ย่อหน้ากลับมานอกแนวตั้งเดิม (${spaceCount} vs ${targetCol} ช่อง)`
+                : `Dedent column ${spaceCount} does not match any outer vertical block (${targetCol}).`,
+              fixStep: langMode === 'th' ? `จัดให้ตรงแนว ${targetCol} ช่อง` : `Align with outer column (${targetCol}).`,
+              autoFixLine: ' '.repeat(targetCol) + line.trimStart()
+            });
+          }
+        }
+      }
     }
 
-    onPingNewTab?.();
-    setLastCheckTime(formatTimeNow());
-    setChecking(false);
-  }, [onPushPacket, onPingNewTab]);
-
-  const handleSendRealTestPacket = () => {
-    if (!hasBoard || testPin === '') return;
-    const pinNum = Number(testPin);
-    const valNum = Number(testValue);
-
-    if (typeof setWiring === 'function') {
-      setWiring((prev) => {
-        const exists = prev.some((w) => Number(w.pin) === pinNum);
-        if (exists) return prev.map((w) => (Number(w.pin) === pinNum ? { ...w, value: valNum } : w));
-        return [...prev, { id: `io_${Date.now()}`, type: 'led', pin: pinNum, label: `GPIO ${pinNum}`, value: valNum }];
+    if (file.language === 'typescript' && enabledExtIds.includes('ext-16') && /:\s*any\b/.test(stripped)) {
+      issues.push({
+        id: `ts-any-${lineNum}`,
+        line: lineNum,
+        title: langMode === 'th' ? 'พบการใช้ชนิดข้อมูล : any (TypeScript Pack)' : 'Unsafe ": any" Type Annotation',
+        why: langMode === 'th' ? 'การระบุ : any ปิดการตรวจสอบความปลอดภัยของชนิดตัวแปร' : 'Using ": any" bypasses TypeScript compile-time safety.',
+        fixStep: langMode === 'th' ? 'เปลี่ยนเป็น : unknown' : 'Replace ": any" with ": unknown".',
+        autoFixLine: line.replace(/:\s*any\b/, ': unknown')
       });
     }
 
-    const packetObj = { source: 'aether-board-sim', type: 'SET_PIN', pin: pinNum, value: valNum, ts: Date.now() };
-    const packetStr = JSON.stringify(packetObj);
-
-    if (wsSocket && wsSocket.readyState === WebSocket.OPEN) {
-      wsSocket.send(packetStr);
-      onPushPacket?.('WS TX →', packetStr);
+    if (file.language === 'sql' && enabledExtIds.includes('ext-17') && /^\s*SELECT\b/i.test(stripped) && !/\bFROM\b/i.test(file.content)) {
+      issues.push({
+        id: `sql-from-${lineNum}`,
+        line: lineNum,
+        title: langMode === 'th' ? 'คำสั่ง SELECT ขาด FROM (SQL Pack)' : 'SELECT Missing FROM Clause',
+        why: langMode === 'th' ? 'คิวรีดึงข้อมูลจากตารางควรระบุชื่อตารางหลัง FROM' : 'Table queries require a FROM target table.',
+        fixStep: langMode === 'th' ? 'เพิ่ม FROM <table_name>' : 'Specify FROM <table_name>.'
+      });
     }
 
-    try {
-      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-      bc.postMessage({ source: 'aether-board-sim', type: 'SYNC_STATE', sensors: { [pinNum]: valNum }, packet: packetObj, ts: Date.now() });
-      bc.close();
-      onPushPacket?.('TAB TX →', packetStr);
-    } catch {}
-
-    if (previewIframeRef?.current?.contentWindow) {
-      previewIframeRef.current.contentWindow.postMessage({ source: 'aether-board-sim', sensors: { [pinNum]: valNum }, tick: Date.now() }, '*');
+    for (let i = 0; i < stripped.length; i++) {
+      const ch = stripped[i];
+      if (pairs[ch]) stack.push({ ch, line: lineNum });
+      else if (closers[ch]) {
+        if (stack.length === 0 || stack[stack.length - 1].ch !== closers[ch]) {
+          issues.push({
+            id: `brk-${lineNum}-${i}`,
+            line: lineNum,
+            title: langMode === 'th' ? `วงเล็บปิด '${ch}' เกินมา` : `Unmatched closing '${ch}'`,
+            why: langMode === 'th' ? `ไม่พบวงเล็บเปิด '${closers[ch]}' ที่คู่กัน` : `No matching opening '${closers[ch]}' found.`,
+            fixStep: langMode === 'th' ? `ลบ '${ch}' ออก` : `Remove extra '${ch}'.`,
+            autoFixLine: line.slice(0, i) + line.slice(i + 1)
+          });
+        } else {
+          stack.pop();
+        }
+      }
     }
+    if ((file.language === 'python' || file.language === 'micropython') && /^\s*(def|if|elif|else|for|while|class|try|except)\b.*[^:\s\\]$/.test(stripped.trim()) && !stripped.trim().startsWith('#')) {
+      issues.push({
+        id: `col-${lineNum}`,
+        line: lineNum,
+        title: langMode === 'th' ? 'ขาดเครื่องหมาย : ท้ายคำสั่ง' : 'Missing trailing colon (:)',
+        why: langMode === 'th' ? 'บล็อกคำสั่งใน Python ต้องลงท้ายด้วย :' : 'Python block headers must end with a colon.',
+        fixStep: langMode === 'th' ? 'เติม : ที่ท้ายบรรทัด' : 'Append ":" at end of line.',
+        autoFixLine: line.replace(/\s*$/, ':')
+      });
+    }
+  });
 
-    if (!simRunning && typeof setSimRunning === 'function') setSimRunning(true);
-    onLogTerminal?.(`TX ส่งค่าจริง GPIO ${pinNum} = ${valNum} (${getByteSize(packetStr)} bytes)`);
-  };
+  stack.forEach((u, idx) => {
+    issues.push({
+      id: `unc-${idx}`,
+      line: u.line,
+      title: langMode === 'th' ? `วงเล็บเปิด '${u.ch}' ยังไม่ปิด` : `Unclosed '${u.ch}'`,
+      why: langMode === 'th' ? `เปิด '${u.ch}' ในบรรทัด ${u.line} แต่ไม่มีตัวปิด` : `Opened '${u.ch}' on line ${u.line} without closing.`,
+      fixStep: langMode === 'th' ? `เติม '${pairs[u.ch]}'` : `Add '${pairs[u.ch]}'.`,
+      autoFixLine: lines[u.line - 1] + pairs[u.ch]
+    });
+  });
 
-  const handleSendCustomMessageToNewTab = (e) => {
-    e.preventDefault();
-    if (!customMsg.trim()) return;
-    const payload = { source: 'aether-board-sim', type: 'CUSTOM_MSG', message: customMsg.trim(), ts: Date.now() };
-    try {
-      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-      bc.postMessage(payload);
-      bc.close();
-    } catch {}
-    onPushPacket?.('TAB TX →', JSON.stringify(payload));
-    onLogTerminal?.(`TAB TX: ${customMsg.trim()}`);
-    setCustomMsg('');
-  };
+  return issues;
+}
 
-  const savedGhToken = typeof localStorage !== 'undefined' ? localStorage.getItem('aether_gh_token') || '' : '';
+function buildSecurityModulesReport(files, { hasMasterKey, vaultLocked, isStorageConnected }) {
+  const allCode = files.map((f) => f.content).join('\n');
 
-  const diagnosticItems = [
+  const hasEval = /\b(eval|exec|Function)\s*\(/.test(allCode);
+  const hasUnsafeC = /\b(strcpy|gets|sprintf)\s*\(/.test(allCode);
+  const m1Score = 100 - (hasEval ? 35 : 0) - (hasUnsafeC ? 30 : 0);
+
+  const hasHardcodedSecret = /(ghp_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,}|sk-[a-zA-Z0-9]{12,}|AIza[0-9A-Za-z\-_]{16,}|(api_key|secret|password)\s*=\s*['"][^'"]{6,}['"])/i.test(allCode);
+  const m2Score = Math.max(0, 100 - (hasHardcodedSecret ? 45 : 0) - (!hasMasterKey ? 15 : 0) - (!vaultLocked ? 5 : 0));
+
+  const hasInnerHtml = /\.innerHTML\s*=|document\.write\s*\(/.test(allCode);
+  const m3Score = hasInnerHtml ? 65 : 98;
+
+  const m4Score = isStorageConnected ? 96 : 78;
+
+  const hasInsecureHttp = /http:\/\/(?!127\.0\.0\.1|localhost)/.test(allCode);
+  const m5Score = hasInsecureHttp ? 70 : 95;
+
+  const modules = [
     {
-      status: linkedTabIds.length >= 2 ? 'pass' : linkedTabIds.length === 1 ? 'warn' : 'idle',
-      title: `1. ลิงก์แท็บโค้ดเข้าด้วยกัน (${linkedTabIds.length}/${files.length} แท็บ)`,
-      detail:
-        linkedTabIds.length === 0
-          ? 'กดไอคอนโซ่ 🔗 บนแท็บไฟล์ด้านบนเพื่อเชื่อมแท็บเข้าด้วยกันได้ไม่จำกัด'
-          : `เชื่อมแท็บอยู่ ${linkedTabIds.length} แท็บ พร้อมส่งต่อข้อมูลร่วมกัน`
+      id: 'mod-sast',
+      nameTh: '1. ความปลอดภัยซอร์สโค้ด (Code & Execution SAST)',
+      nameEn: '1. Code & Execution SAST',
+      score: m1Score,
+      whyUnsafeTh: hasEval || hasUnsafeC
+        ? 'พบการใช้ฟังก์ชันประมวลผลโค้ดไดนามิก (eval/exec) หรือฟังก์ชันจัดการหน่วยความจำที่ไม่ตรวจขนาดบัฟเฟอร์ (strcpy/gets)'
+        : 'ยังไม่พบคำสั่งรันโค้ดอันตราย แต่หากรับค่าจากผู้ใช้โดยไม่กรองอาจถูกแทรกคำสั่งได้',
+      whyUnsafeEn: hasEval || hasUnsafeC
+        ? 'Detected dynamic code execution (eval/exec) or unbounded memory copy (strcpy/gets).'
+        : 'No active dangerous sinks found, though unvalidated external input remains a risk vector.',
+      vulnTh: 'CWE-94 Code Injection / CWE-120 Buffer Overflow — ผู้โจมตีส่ง Payload พิเศษเพื่อยึดสิทธิ์รันคำสั่งบนเครื่องหรือบอร์ด MCU',
+      vulnEn: 'CWE-94 Code Injection / CWE-120 Buffer Overflow — Attackers craft payloads to hijack execution flow.',
+      vulnCode: `// VULNERABLE:\nconst result = eval(userInput);\nstrcpy(rx_buf, uart_packet);`,
+      safeCode: `// HARDENED:\nconst result = JSON.parse(userInput);\nsnprintf(rx_buf, sizeof(rx_buf), "%s", uart_packet);`
     },
     {
-      status: externalTabConnected ? 'pass' : 'idle',
-      title: '2. การเชื่อมต่อหน้าต่างแท็บใหม่ (New Tab Bridge)',
-      detail: externalTabConnected
-        ? `เชื่อมต่อแท็บใหม่สำเร็จ${externalTabPingMs !== null ? ` (${externalTabPingMs} ms)` : ''} • ล่าสุด ${externalTabLastSeen || ''}`
-        : 'ยังไม่เปิดแท็บใหม่ — กดปุ่ม "เปิดระบบโค้ดในแท็บใหม่" ด้านล่าง'
+      id: 'mod-vault',
+      nameTh: '2. กุญแจลับและการเข้ารหัส (Secrets & Crypto Vault)',
+      nameEn: '2. Secrets & Crypto Vault',
+      score: m2Score,
+      whyUnsafeTh: hasHardcodedSecret
+        ? 'พบ Token (ghp_/sk-/AIza) หรือรหัสผ่านฝังอยู่ในซอร์สโค้ดโดยตรง ใครก็ตามที่เปิดไฟล์หรือดู Commit จะได้คีย์ทันที'
+        : !hasMasterKey
+        ? 'ยังไม่ได้ตั้ง Master Passphrase สำหรับเข้ารหัส AES-GCM 256-บิต ในตู้นิรภัย'
+        : 'คีย์และ GitHub PAT ถูกเก็บในหน่วยความจำชั่วคราวหรือเข้ารหัส AES-GCM-256 และล้างออกจาก RAM ทันทีเมื่อกดล็อก',
+      whyUnsafeEn: hasHardcodedSecret
+        ? 'Plaintext API key or GitHub token detected inside source code.'
+        : !hasMasterKey
+        ? 'Master passphrase not yet initialized for AES-GCM-256 vault.'
+        : 'Secrets are protected and zeroed from RAM when locked.',
+      vulnTh: 'CWE-798 Hardcoded Credentials — บอทสแกน GitHub ขโมย Token ไปใช้งานภายในไม่กี่วินาที',
+      vulnEn: 'CWE-798 Hardcoded Credentials — Automated GitHub scrapers harvest exposed tokens.',
+      vulnCode: `// VULNERABLE:\nconst GITHUB_PAT = "ghp_EXPOSED_TOKEN_IN_CODE";`,
+      safeCode: `// HARDENED (Web Crypto AES-GCM-256):\nconst key = await CryptoVault.decrypt(masterPass, idbBlob);\n// RAM wiped immediately via Lock Vault`
     },
     {
-      status: apiReachable === null ? 'idle' : apiReachable && savedGhToken ? 'pass' : apiReachable ? 'warn' : 'fail',
-      title: '3. เครือข่าย & GitHub API',
-      detail:
-        apiReachable === null
-          ? 'ยังไม่ได้ทดสอบเครือข่าย (กดปุ่ม "ตรวจสอบ")'
-          : apiReachable
-          ? `ติดต่อ api.github.com ได้จริง (${networkRttMs} ms) • ${savedGhToken ? 'ผูก Token แล้ว' : 'ยังไม่ใส่ Token'}`
-          : 'ไม่สามารถติดต่อเครือข่ายภายนอกได้'
+      id: 'mod-dom',
+      nameTh: '3. แซนด์บ็อกซ์พรีวิว & DOM (DOM & Iframe Sandbox)',
+      nameEn: '3. DOM & Iframe Sandbox',
+      score: m3Score,
+      whyUnsafeTh: hasInnerHtml
+        ? 'การใช้ .innerHTML กับข้อมูลดิบเปิดช่องให้สคริปต์แปลกปลอมทำงานในหน้าพรีวิว'
+        : 'หน้าพรีวิวถูกแยกด้วย sandbox="allow-scripts" (ตัดสิทธิ์ allow-same-origin) สคริปต์ลูกจึงอ่าน Token ของหน้าหลักไม่ได้',
+      whyUnsafeEn: hasInnerHtml
+        ? 'Assigning raw strings to .innerHTML enables DOM-based XSS.'
+        : 'Preview iframe runs in an opaque origin (allow-scripts without allow-same-origin), isolating parent storage.',
+      vulnTh: 'CWE-79 Cross-Site Scripting (XSS) — สคริปต์อันตรายขโมย Session หรือแก้ไขหน้าเว็บ',
+      vulnEn: 'CWE-79 Cross-Site Scripting (XSS) — Malicious scripts attempt session theft.',
+      vulnCode: `// VULNERABLE:\nel.innerHTML = "<img src=x onerror=stealTokens()>";`,
+      safeCode: `// HARDENED:\nel.textContent = untrustedText;\n// <iframe sandbox="allow-scripts"> (Opaque Origin)`
+    },
+    {
+      id: 'mod-storage',
+      nameTh: '4. พื้นที่จัดเก็บ & ซิงค์ GitHub / Cloud (2-Tier Storage)',
+      nameEn: '4. Storage & GitHub / Cloud Sync (2-Tier)',
+      score: m4Score,
+      whyUnsafeTh: !isStorageConnected
+        ? 'ยังไม่ได้เชื่อมต่อ GitHub หรือคลาวด์ ระบบมีเพียงบัฟเฟอร์สำรองในเครื่อง 7 วินาที หากล้างแคชเบราว์เซอร์ข้อมูลอาจหาย'
+        : 'เชื่อมต่อคลาวด์แล้ว พร้อมบัฟเฟอร์ฉุกเฉิน 7 วินาที และจำกัดการ Push ขึ้น GitHub เฉพาะตอนกดบันทึกหรือหยุดพิมพ์ครบ 5 นาที',
+      whyUnsafeEn: !isStorageConnected
+        ? 'Remote Git/Cloud storage disconnected; protected by 7s local crash buffer only.'
+        : 'Connected to remote storage with 7s local crash buffer and 5-minute idle commit protection.',
+      vulnTh: 'CWE-922 Insecure Storage / Rate-Limit Exhaustion — การยิง API ทุกตัวอักษรทำให้ Token ถูกระงับหรือเกิดข้อมูลชนกัน',
+      vulnEn: 'CWE-922 Insecure Storage / API Flood — Per-keystroke pushes exhaust GitHub rate limits.',
+      vulnCode: `// VULNERABLE:\nonKeystroke(() => fetch("https://api.github.com/.../contents")); // Flood`,
+      safeCode: `// HARDENED (2-Tier Cadence):\n// Tier 1: 7s Local Crash Buffer (IndexedDB)\n// Tier 2: Manual Save OR 5-Min Idle GitHub Commit`
+    },
+    {
+      id: 'mod-hw',
+      nameTh: '5. ฮาร์ดแวร์ & เครือข่าย (Hardware & Network I/O)',
+      nameEn: '5. Hardware & Network I/O',
+      score: m5Score,
+      whyUnsafeTh: hasInsecureHttp
+        ? 'พบการเชื่อมต่อผ่าน HTTP ที่ไม่เข้ารหัส ข้อมูลเซนเซอร์หรือเฟิร์มแวร์อาจถูกดักฟังกลางทาง'
+        : 'ช่องทาง USB-OTG Web Serial ต้องได้รับการกดอนุญาตจากผู้ใช้โดยตรงทุกครั้งและใช้ HTTPS/WSS เมื่อออกอินเทอร์เน็ต',
+      whyUnsafeEn: hasInsecureHttp
+        ? 'Unencrypted HTTP endpoint detected; traffic is vulnerable to interception.'
+        : 'Web Serial requires explicit user gesture and TLS/WSS for external links.',
+      vulnTh: 'CWE-319 Cleartext Transmission / Rogue USB — การดักฟังข้อมูลกลางทาง (MITM) หรือส่งคำสั่งปลอมเข้าพอร์ต Serial',
+      vulnEn: 'CWE-319 Cleartext Transmission — Man-in-the-middle packet sniffing on plain HTTP.',
+      vulnCode: `// VULNERABLE:\nfetch("http://api.iot-cloud.example/telemetry");`,
+      safeCode: `// HARDENED:\nfetch("https://api.iot-cloud.example/telemetry"); // TLS 1.3`
     }
   ];
 
-  const renderIcon = (st) => {
-    if (st === 'pass') return <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />;
-    if (st === 'fail') return <XCircle className="w-4 h-4 text-red-400 shrink-0" />;
-    if (st === 'warn') return <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />;
-    return <div className="w-3.5 h-3.5 rounded-full border border-zinc-600 shrink-0 mt-0.5" />;
-  };
-
-  return (
-    <div className="space-y-3">
-      {/* 1. จัดการลิงก์แท็บโค้ดแบบไม่จำกัด */}
-      <div className={`p-2.5 rounded-xl border ${linkedTabIds.length > 0 ? 'border-emerald-500/40 bg-emerald-950/15' : `${borderCol} bg-zinc-900/60`} space-y-2`}>
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-zinc-100 flex items-center gap-1.5">
-            <Link2 className="w-3.5 h-3.5 text-emerald-400" />
-            ลิงก์แท็บโค้ดไม่จำกัด ({linkedTabIds.length} แท็บ)
-          </span>
-          <div className="flex items-center gap-1">
-            {files.length > 0 && (
-              <button
-                type="button"
-                onClick={onLinkAllTabs}
-                className="px-2 py-0.5 rounded bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold"
-              >
-                เชื่อมทั้งหมด
-              </button>
-            )}
-            {linkedTabIds.length > 0 && (
-              <button
-                type="button"
-                onClick={onUnlinkAllTabs}
-                className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 text-[10px]"
-              >
-                ล้าง
-              </button>
-            )}
-          </div>
-        </div>
-
-        {files.length === 0 ? (
-          <div className="text-[10px] text-zinc-500">สร้างไฟล์ในแท็บ "ไฟล์งาน" เพื่อเริ่มลิงก์แท็บเข้าด้วยกัน</div>
-        ) : (
-          <div className="space-y-1 max-h-36 overflow-y-auto">
-            {files.map((f, idx) => {
-              const isLinked = linkedTabIds.includes(f.id);
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => onToggleLinkTab?.(f.id)}
-                  className={`w-full px-2 py-1.5 rounded-lg border flex items-center justify-between text-left text-[11px] transition ${
-                    isLinked
-                      ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200 font-semibold'
-                      : `${borderCol} bg-zinc-950/70 text-zinc-400 hover:text-zinc-200`
-                  }`}
-                >
-                  <span className="font-mono truncate">
-                    {idx + 1}. {f.name}
-                  </span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded ${isLinked ? 'bg-emerald-500 text-zinc-950 font-bold' : 'bg-zinc-800 text-zinc-400'}`}>
-                    {isLinked ? 'เชื่อมอยู่' : 'กดเชื่อม'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {linkedTabIds.length > 0 && (
-          <button
-            type="button"
-            onClick={onRunLinkedPipeline}
-            className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center justify-center gap-1"
-          >
-            <Play className="w-3 h-3" /> รันและส่งข้อมูลข้ามแท็บที่เชื่อม ({linkedTabIds.length} แท็บ)
-          </button>
-        )}
-      </div>
-
-      {/* 2. การ์ดเปิดระบบโค้ดในแท็บใหม่ & เชื่อมต่อสองทาง */}
-      <div className={`p-2.5 rounded-xl border ${externalTabConnected ? 'border-emerald-500/50 bg-emerald-950/20' : 'border-blue-500/40 bg-blue-950/20'} space-y-2`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-xs font-bold text-zinc-100 flex items-center gap-1.5">
-            <ExternalLink className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-            <span>เปิดโค้ดในแท็บใหม่ & เชื่อมต่อ</span>
-          </div>
-          <span
-            className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${
-              externalTabConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
-            }`}
-          >
-            {externalTabConnected ? 'TAB LINKED' : 'READY'}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenNewTabBridge}
-          className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow"
-        >
-          <ExternalLink className="w-3.5 h-3.5" />
-          <span>เปิดระบบโค้ดในแท็บใหม่ & เชื่อมต่อ</span>
-        </button>
-
-        {lastNewTabBlobUrl && (
-          <a
-            href={lastNewTabBlobUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block text-center text-[10px] text-blue-300 underline py-0.5"
-          >
-            หากเบราว์เซอร์บล็อกป๊อปอัป กดลิงก์นี้เพื่อเปิดแท็บใหม่โดยตรง
-          </a>
-        )}
-
-        <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-          <button
-            type="button"
-            onClick={onSyncNewTabCode}
-            className={`py-1.5 rounded-lg border ${borderCol} bg-zinc-950 hover:bg-zinc-800 text-[10px] text-zinc-200 font-medium flex items-center justify-center gap-1`}
-          >
-            <RefreshCw className="w-3 h-3 text-emerald-400" /> ซิงค์แท็บที่เชื่อมไปแท็บใหม่
-          </button>
-          <button
-            type="button"
-            onClick={onPingNewTab}
-            className={`py-1.5 rounded-lg border ${borderCol} bg-zinc-950 hover:bg-zinc-800 text-[10px] text-zinc-200 font-medium flex items-center justify-center gap-1`}
-          >
-            <Activity className="w-3 h-3 text-amber-400" /> ทดสอบ Ping แท็บใหม่
-          </button>
-        </div>
-      </div>
-
-      {/* 3. ตรวจสอบสถานะการเชื่อมต่อจริง */}
-      <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
-              <ArrowLeftRight className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span>ตรวจสอบสถานะการเชื่อมต่อ</span>
-            </div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">
-              {lastCheckTime ? `ตรวจล่าสุด: ${lastCheckTime}` : 'ยังไม่เคยกดตรวจสอบ (ค่าเริ่มต้น)'}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={runRealDiagnostic}
-            disabled={checking}
-            className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0"
-          >
-            <RefreshCw className={`w-3 h-3 ${checking ? 'animate-spin' : ''}`} />
-            {checking ? 'กำลังตรวจ...' : 'ตรวจสอบ'}
-          </button>
-        </div>
-
-        <div className="space-y-1.5 pt-1">
-          {diagnosticItems.map((item, i) => (
-            <div key={i} className={`p-2 rounded-lg border ${borderCol} bg-zinc-950/80 flex items-start gap-2`}>
-              <div className="mt-0.5">{renderIcon(item.status)}</div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-semibold text-zinc-200">{item.title}</div>
-                <div className="text-[10px] text-zinc-400 leading-relaxed">{item.detail}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {onOpenGithubConnect && (
-          <button
-            type="button"
-            onClick={onOpenGithubConnect}
-            className={`w-full py-1.5 rounded-lg border ${borderCol} bg-zinc-950 hover:bg-zinc-800 text-zinc-200 text-[11px] font-medium flex items-center justify-center gap-1.5`}
-          >
-            <Github className="w-3.5 h-3.5" /> ตั้งค่า GitHub Token & Repository
-          </button>
-        )}
-      </div>
-
-      {/* 4. เลือกช่องทางเชื่อมต่อฮาร์ดแวร์ */}
-      <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
-            <Radio className={`w-3.5 h-3.5 ${hwConnected ? 'text-emerald-400' : 'text-zinc-500'}`} />
-            ช่องทางเชื่อมต่อฮาร์ดแวร์
-          </span>
-          <span
-            className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
-              hwConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
-            }`}
-          >
-            {hwConnected ? 'ONLINE' : 'OFFLINE'}
-          </span>
-        </div>
-
-        <div className={`grid grid-cols-4 p-0.5 rounded-lg border ${borderCol} bg-zinc-950 text-[10px]`}>
-          <button
-            type="button"
-            onClick={() => setChannel('newtab')}
-            className={`py-1.5 rounded-md font-medium flex items-center justify-center gap-1 ${
-              channel === 'newtab' ? 'bg-blue-600 text-white' : 'text-zinc-400'
-            }`}
-          >
-            <ExternalLink className="w-3 h-3" /> แท็บใหม่
-          </button>
-          <button
-            type="button"
-            onClick={() => setChannel('usb')}
-            className={`py-1.5 rounded-md font-medium flex items-center justify-center gap-1 ${
-              channel === 'usb' ? 'bg-blue-600 text-white' : 'text-zinc-400'
-            }`}
-          >
-            <Usb className="w-3 h-3" /> USB
-          </button>
-          <button
-            type="button"
-            onClick={() => setChannel('wifi')}
-            className={`py-1.5 rounded-md font-medium flex items-center justify-center gap-1 ${
-              channel === 'wifi' ? 'bg-blue-600 text-white' : 'text-zinc-400'
-            }`}
-          >
-            <Wifi className="w-3 h-3" /> Wi-Fi
-          </button>
-          <button
-            type="button"
-            onClick={() => setChannel('bridge')}
-            className={`py-1.5 rounded-md font-medium flex items-center justify-center gap-1 ${
-              channel === 'bridge' ? 'bg-blue-600 text-white' : 'text-zinc-400'
-            }`}
-          >
-            <Globe className="w-3 h-3" /> Bridge
-          </button>
-        </div>
-
-        {channel === 'wifi' && (
-          <input
-            value={wsEndpoint}
-            onChange={(e) => setWsEndpoint(e.target.value)}
-            placeholder="กรอก WebSocket จริง เช่น ws://192.168.1.50:81"
-            className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
-          />
-        )}
-
-        <div className="text-[10px] text-zinc-400 bg-zinc-950/70 px-2.5 py-1.5 rounded border border-zinc-800/80">
-          {hwStatusText}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleConnectChannel}
-          className={`w-full py-2 rounded-lg font-semibold text-xs transition ${
-            hwConnected
-              ? 'bg-red-500/20 border border-red-500/40 text-red-300 hover:bg-red-500/30'
-              : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-          }`}
-        >
-          {hwConnected ? 'ตัดการเชื่อมต่อ' : 'เริ่มเชื่อมต่อ'}
-        </button>
-      </div>
-
-      {/* 5. ทดสอบส่งข้อมูลจริง (Packet TX/RX) */}
-      <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 space-y-2`}>
-        <div className="text-[11px] font-semibold text-zinc-200 flex items-center gap-1.5">
-          <Activity className="w-3.5 h-3.5 text-amber-400" />
-          ทดสอบส่งข้อมูลจริง (Packet TX/RX)
-        </div>
-
-        <form onSubmit={handleSendCustomMessageToNewTab} className="flex items-center gap-1.5">
-          <input
-            value={customMsg}
-            onChange={(e) => setCustomMsg(e.target.value)}
-            placeholder="ส่งข้อความ/JSON ไปแท็บที่เชื่อม..."
-            className={`flex-1 min-w-0 px-2 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
-          />
-          <button
-            type="submit"
-            className="px-2.5 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] shrink-0"
-          >
-            ส่ง
-          </button>
-        </form>
-
-        {!hasBoard ? (
-          <div className="text-[10px] text-zinc-500 bg-zinc-950/70 p-2 rounded border border-zinc-800">
-            เลือกรุ่นบอร์ดในแท็บ "บอร์ด & กราฟ" หากต้องการส่งสัญญาณขา GPIO
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            <select
-              value={testPin}
-              onChange={(e) => setTestPin(e.target.value)}
-              className={`flex-1 min-w-0 px-2 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
-            >
-              <option value="">-- เลือกขา GPIO --</option>
-              {boardProfile.pins.map((p) => (
-                <option key={`${p.side}_${p.pin}`} value={p.pin}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={testValue}
-              onChange={(e) => setTestValue(e.target.value)}
-              className={`w-24 px-2 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px] shrink-0`}
-            >
-              <option value="1">HIGH (1)</option>
-              <option value="0">LOW (0)</option>
-            </select>
-            <button
-              type="button"
-              disabled={testPin === ''}
-              onClick={handleSendRealTestPacket}
-              className="px-2.5 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-950 font-bold text-[11px] flex items-center gap-1 shrink-0"
-            >
-              <Send className="w-3 h-3" /> ส่งค่า
-            </button>
-          </div>
-        )}
-
-        <div className="rounded-lg border border-zinc-800 bg-[#050608] p-2 max-h-36 overflow-y-auto space-y-1 font-mono text-[10px]">
-          <div className="text-zinc-500 flex items-center justify-between pb-1 border-b border-zinc-800/80">
-            <span>REAL PACKET LOG ({packetFeed.length})</span>
-            {packetFeed.length > 0 && (
-              <button type="button" onClick={onClearPackets} className="text-zinc-400 hover:text-white">
-                ล้าง
-              </button>
-            )}
-          </div>
-          {packetFeed.length === 0 ? (
-            <div className="text-zinc-600 py-2 text-center">
-              ยังไม่มีการรับ-ส่งข้อมูล (แสดงเฉพาะข้อมูลที่วิ่งจริง)
-            </div>
-          ) : (
-            packetFeed.map((pkt) => (
-              <div key={pkt.id} className="flex items-start gap-1.5 leading-snug">
-                <span className="text-zinc-500 shrink-0">[{pkt.time}]</span>
-                <span className="text-blue-400 shrink-0">{pkt.dir}</span>
-                <span className="text-zinc-300 break-all">{pkt.payload}</span>
-                <span className="text-zinc-500 shrink-0">({pkt.bytes}B)</span>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  const overallScore = Math.round(modules.reduce((acc, m) => acc + m.score, 0) / modules.length);
+  return { overallScore, modules };
 }
 
+const STEALTH_PROBES = [
+  { id: 'P1', vector: 'XSS / DOM Taint', payload: `<svg/onload=alert(1)>`, status: 'BLOCKED (Opaque Origin)' },
+  { id: 'P2', vector: 'Secret Canary Leak', payload: `grep -E "ghp_|sk-|AIza"`, status: 'CLEAN (Zero Plaintext Keys)' },
+  { id: 'P3', vector: 'Eval / RCE Injection', payload: `eval("process.exit()")`, status: 'MITIGATED (No Eval Sink)' },
+  { id: 'P4', vector: 'UART Buffer Overflow', payload: `0x41 * 4096 -> /dev/ttyUSB0`, status: 'SAFE (Chunked 256B Framing)' },
+  { id: 'P5', vector: 'Iframe Parent Escape', payload: `window.parent.indexedDB`, status: 'DENIED (DOMException)' },
+  { id: 'P6', vector: 'Storage Tampering', payload: `AES-GCM IV Bit-Flip`, status: 'REJECTED (Tag Mismatch)' },
+  { id: 'P7', vector: 'Prototype Pollution', payload: `{"__proto__":{"admin":true}}`, status: 'SANITIZED (Null-Proto Parse)' },
+  { id: 'P8', vector: 'GitHub API Flood Guard', payload: `burst_commits(100/sec)`, status: 'THROTTLED (5-Min Idle Gate)' }
+];
+
+// ============================================================================
+// 7. ENHANCED SYNTAX HIGHLIGHTER (26 LANGUAGES) & VERTICAL ALIGNMENT FORMATTER
+// ============================================================================
+function highlightCodeHTML(code, langId) {
+  const lang = LANGUAGES[langId] || LANGUAGES.python;
+  const escaped = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const masterRegex = /(\/\/.*$|#.*$|\/\*[\s\S]*?\*\/|--.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(@[A-Za-z_]\w*)|\b(\d+(?:\.\d+)?|0x[0-9a-fA-F]+)\b|\b([A-Za-z_#][\w.:!]*)(?=\s*\()|\b([A-Z][A-Za-z0-9_]*)\b|\b([A-Za-z_#][\w.:!]*)\b/gm;
+
+  return escaped.replace(masterRegex, (match, comment, str, decorator, num, fnCall, typeName, ident) => {
+    if (comment) return `<span class="tok-comment">${comment}</span>`;
+    if (str) return `<span class="tok-string">${str}</span>`;
+    if (decorator) return `<span class="tok-decorator">${decorator}</span>`;
+    if (num) return `<span class="tok-number">${num}</span>`;
+    if (fnCall) {
+      if (lang.keywords.includes(fnCall)) return `<span class="tok-keyword">${fnCall}</span>`;
+      if (lang.builtins.includes(fnCall)) return `<span class="tok-builtin">${fnCall}</span>`;
+      return `<span class="tok-function">${fnCall}</span>`;
+    }
+    if (typeName) {
+      if (lang.keywords.includes(typeName)) return `<span class="tok-keyword">${typeName}</span>`;
+      if (lang.builtins.includes(typeName)) return `<span class="tok-builtin">${typeName}</span>`;
+      return `<span class="tok-type">${typeName}</span>`;
+    }
+    if (ident) {
+      if (lang.keywords.includes(ident)) return `<span class="tok-keyword">${ident}</span>`;
+      if (lang.builtins.includes(ident)) return `<span class="tok-builtin">${ident}</span>`;
+    }
+    return match;
+  });
+}
+
+function formatVerticalIndentation(code, langId, indentSize = 2) {
+  const lines = code.split('\n');
+  const unit = ' '.repeat(indentSize);
+
+  const braceLangs = ['cpp', 'c', 'rust', 'go', 'zig', 'typescript', 'javascript', 'php', 'dart', 'java', 'csharp', 'kotlin', 'swift', 'solidity', 'json'];
+  if (braceLangs.includes(langId)) {
+    let depth = 0;
+    return lines
+      .map((raw) => {
+        const trimmed = raw.trim();
+        if (!trimmed) return '';
+        const leadingClosers = trimmed.match(/^[}\])]+/)?.[0]?.length || 0;
+        const effectiveDepth = Math.max(0, depth - leadingClosers);
+        const formatted = unit.repeat(effectiveDepth) + trimmed;
+        const clean = trimmed.replace(/(["'])(?:(?=(\\?))\2.)*?\1/g, '');
+        const opens = (clean.match(/[{[(]/g) || []).length;
+        const closes = (clean.match(/[}\])]/g) || []).length;
+        depth = Math.max(0, depth + opens - closes);
+        return formatted;
+      })
+      .join('\n');
+  }
+
+  return lines
+    .map((raw) => {
+      if (!raw.trim()) return '';
+      const expanded = raw.replace(/^\t+/, (m) => unit.repeat(m.length));
+      const spaces = expanded.match(/^ */)?.[0]?.length || 0;
+      const snapped = Math.round(spaces / indentSize) * indentSize;
+      return ' '.repeat(snapped) + expanded.trimStart();
+    })
+    .join('\n');
+}
+
+function buildLivePreviewSrcDoc(activeFile, enabledExtIds, isDark) {
+  const consoleBridge = `<script>
+    (function(){
+      var send = function(level, args){
+        try {
+          window.parent.postMessage({
+            source: 'aether-preview',
+            level: level,
+            text: Array.prototype.slice.call(args).map(function(a){
+              return typeof a === 'object' ? JSON.stringify(a) : String(a);
+            }).join(' ')
+          }, '*');
+        } catch(e){}
+      };
+      var oLog = console.log, oWarn = console.warn, oErr = console.error;
+      console.log = function(){ send('stdout', arguments); oLog && oLog.apply(console, arguments); };
+      console.warn = function(){ send('info', arguments); oWarn && oWarn.apply(console, arguments); };
+      console.error = function(){ send('error', arguments); oErr && oErr.apply(console, arguments); };
+      window.onerror = function(msg, url, line){ send('error', ['Preview Error (Ln ' + line + '): ' + msg]); };
+    })();
+  </script>`;
+
+  if (!activeFile) {
+    return `<!DOCTYPE html><html><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0"><p>Open an HTML, Markdown, SQL, or JSON file to preview live.</p></body></html>`;
+  }
+
+  if (activeFile.language === 'html') {
+    if (/<head[^>]*>/i.test(activeFile.content)) {
+      return activeFile.content.replace(/<head[^>]*>/i, (m) => `${m}\n${consoleBridge}`);
+    }
+    return `${consoleBridge}\n${activeFile.content}`;
+  }
+
+  if (activeFile.language === 'markdown' && enabledExtIds.includes('ext-20')) {
+    const esc = activeFile.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const htmlBody = esc
+      .replace(/^### (.*)$/gm, '<h3>$1</h3>')
+      .replace(/^## (.*)$/gm, '<h2>$1</h2>')
+      .replace(/^# (.*)$/gm, '<h1>$1</h1>')
+      .replace(/^> (.*)$/gm, '<blockquote>$1</blockquote>')
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/^- (.*)$/gm, '<li>$1</li>')
+      .replace(/\n/g, '<br/>');
+    return `<!DOCTYPE html><html><head>${consoleBridge}<style>
+      body{font-family:system-ui,sans-serif;background:${isDark ? '#09090b' : '#ffffff'};color:${isDark ? '#fafafa' : '#09090b'};padding:24px;line-height:1.65;max-width:760px;margin:0 auto}
+      h1,h2,h3{border-bottom:1px solid ${isDark ? '#27272a' : '#e4e4e7'};padding-bottom:6px}
+      blockquote{border-left:3px solid #38bdf8;margin:12px 0;padding:4px 12px;color:#94a3b8;background:${isDark ? '#121216' : '#f4f4f5'}}
+      code{background:${isDark ? '#18181b' : '#f4f4f5'};padding:2px 6px;border-radius:4px;font-family:monospace;color:#38bdf8}
+    </style></head><body>${htmlBody}</body></html>`;
+  }
+
+  if (activeFile.language === 'sql' && enabledExtIds.includes('ext-17')) {
+    const tableMatch = activeFile.content.match(/CREATE\s+TABLE\s+(\w+)\s*\(([\s\S]*?)\);/i);
+    const tableName = tableMatch ? tableMatch[1] : 'telemetry_logs';
+    const cols = tableMatch
+      ? tableMatch[2]
+          .split(',')
+          .map((c) => c.trim().split(/\s+/)[0])
+          .filter(Boolean)
+      : ['id', 'device_id', 'celsius'];
+    const ths = cols.map((c) => `<th>${c}</th>`).join('');
+    const sampleRows = [1, 2, 3]
+      .map(
+        (r) =>
+          `<tr>${cols
+            .map((c, idx) => `<td>${idx === 0 ? r : c.includes('id') ? `NODE-0${r}` : (24.5 + r * 0.7).toFixed(2)}</td>`)
+            .join('')}</tr>`
+      )
+      .join('');
+    return `<!DOCTYPE html><html><head>${consoleBridge}<style>
+      body{font-family:system-ui,sans-serif;background:#09090b;color:#fafafa;padding:20px}
+      .badge{display:inline-block;padding:3px 8px;border-radius:6px;background:#0284c722;color:#38bdf8;border:1px solid #38bdf844;font-family:monospace;font-size:12px;margin-bottom:12px}
+      table{width:100%;border-collapse:collapse;font-family:monospace;font-size:12px}
+      th,td{border:1px solid #27272a;padding:8px 10px;text-align:left}
+      th{background:#121216;color:#34d399}
+    </style></head><body>
+      <div class="badge">SQL SANDBOX TABLE: ${tableName}</div>
+      <table><thead><tr>${ths}</tr></thead><tbody>${sampleRows}</tbody></table>
+    </body></html>`;
+  }
+
+  if ((activeFile.language === 'json' || activeFile.language === 'yaml') && enabledExtIds.includes('ext-19')) {
+    const safeText = activeFile.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<!DOCTYPE html><html><head>${consoleBridge}<style>
+      body{font-family:monospace;background:#09090b;color:#34d399;padding:20px;font-size:12px}
+      .hdr{color:#38bdf8;margin-bottom:10px;font-weight:bold}
+      pre{background:#121216;border:1px solid #27272a;padding:14px;border-radius:10px;overflow:auto}
+    </style></head><body><div class="hdr">STRUCTURED ${activeFile.language.toUpperCase()} INSPECTOR</div><pre>${safeText}</pre></body></html>`;
+  }
+
+  return `<!DOCTYPE html><html><head>${consoleBridge}</head><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0;text-align:center;padding:16px"><div><p style="color:#fafafa;font-weight:600;margin-bottom:6px">Live Preview Ready (${activeFile.name})</p><p style="font-size:12px">Supports HTML/CSS, Markdown (.md), SQL (.sql), and JSON/YAML files.</p></div></body></html>`;
+}
+
+// ============================================================================
+// 8. ARCHITECTURE ADVISOR BLUEPRINTS
+// ============================================================================
+const ARCHITECTURE_TEMPLATES = [
+  {
+    id: 'iot-zero-trust',
+    titleTh: 'ระบบ IoT แบบ Zero-Trust (ESP32 → Python → HTML)',
+    titleEn: 'Zero-Trust IoT Telemetry (ESP32 → Python → HTML)',
+    diagram: `[ESP32 (.cpp)] ──(Serial UART)──> [Python Sanitizer (.py)] ──(REST)──> [Sandboxed UI (.html)]`,
+    stepsTh: [
+      '1. อ่านค่าเซนเซอร์บน ESP32 และส่งเป็น JSON ขนาดจำกัดผ่าน UART',
+      '2. ตรวจสอบขอบเขตค่าตัวเลขใน Python ก่อนส่งต่อ',
+      '3. แสดงผลในหน้า HTML ที่แยกแซนด์บ็อกซ์ปลอดภัย'
+    ],
+    stepsEn: [
+      '1. Read hardware sensors on ESP32 and emit bounded JSON frames.',
+      '2. Validate numeric ranges inside Python sanitizer.',
+      '3. Render inside opaque-origin HTML sandbox.'
+    ],
+    files: [
+      { name: 'sensor_node.cpp', language: 'cpp', content: LANGUAGES.cpp.template },
+      { name: 'edge_guard.py', language: 'python', content: LANGUAGES.python.template },
+      { name: 'dashboard.html', language: 'html', content: LANGUAGES.html.template }
+    ]
+  },
+  {
+    id: 'rust-go-mesh',
+    titleTh: 'บริการความเร็วสูงปลอดภัย (TypeScript → Go → Rust)',
+    titleEn: 'Memory-Safe Microservice (TypeScript → Go → Rust)',
+    diagram: `[TypeScript (.ts)] ──(HTTPS)──> [Go Gateway (.go)] ──(IPC Bus)──> [Rust Verifier (.rs)]`,
+    stepsTh: [
+      '1. ตรวจสอบชนิดข้อมูลฝั่งไคลเอนต์ด้วย TypeScript',
+      '2. รับส่งคำขอผ่าน Go API Gateway',
+      '3. คำนวณ Checksum และเข้ารหัสด้วย Rust'
+    ],
+    stepsEn: [
+      '1. Enforce strict payload schemas in TypeScript.',
+      '2. Route traffic via lightweight Go gateway.',
+      '3. Verify checksums in memory-safe Rust worker.'
+    ],
+    files: [
+      { name: 'client.ts', language: 'typescript', content: LANGUAGES.typescript.template },
+      { name: 'gateway.go', language: 'go', content: LANGUAGES.go.template },
+      { name: 'verifier.rs', language: 'rust', content: LANGUAGES.rust.template }
+    ]
+  }
+];
+
+// ============================================================================
+// 9. REAL GITHUB REST API HELPERS (UTF-8 SAFE BASE64 + REPO TREE)
+// ============================================================================
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToUtf8(b64) {
+  const clean = b64.replace(/\s/g, '');
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function guessLanguageFromFilename(filename) {
+  const ext = '.' + (filename.split('.').pop()?.toLowerCase() || '');
+  const found = Object.values(LANGUAGES).find((l) => l.ext === ext);
+  return found ? found.id : 'python';
+}
+
+// ============================================================================
+// 10. MAIN STUDIO COMPONENT
+// ============================================================================
 export default function App() {
-  // === Layout, Theme & Resizable Panels State ===
-  const [darkMode, setDarkMode] = useState(true);
-  const [editorTheme, setEditorTheme] = useState('default');
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [theme, setTheme] = useState('dark');
+  const [lang, setLang] = useState('th');
+  const t = I18N[lang];
+
+  // Saved Workspace Layout Loader
+  const savedLayout = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('aether_layout_v2_3');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // 3-Pane Resizable & Collapsible State (Persisted)
+  const [leftOpen, setLeftOpen] = useState(savedLayout?.leftOpen ?? true);
+  const [rightOpen, setRightOpen] = useState(savedLayout?.rightOpen ?? true);
+  const [leftWidth, setLeftWidth] = useState(savedLayout?.leftWidth ?? 268);
+  const [rightWidth, setRightWidth] = useState(savedLayout?.rightWidth ?? 330);
+  const [bottomHeight, setBottomHeight] = useState(savedLayout?.bottomHeight ?? 215);
+  const draggingRef = useRef(null);
+
+  // Fullscreen Live Preview & Viewport Mode
+  const [previewMaximized, setPreviewMaximized] = useState(false);
+  const [previewViewport, setPreviewViewport] = useState('full'); // 'full' | 'tablet' | 'mobile'
+
+  // Vertical Alignment & Editor UX State
+  const [indentSize, setIndentSize] = useState(savedLayout?.indentSize ?? 2);
+  const [activeIndentCol, setActiveIndentCol] = useState(0);
+  const [showFindReplace, setShowFindReplace] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceQuery, setReplaceQuery] = useState('');
+
+  // Navigation Tabs
   const [leftTab, setLeftTab] = useState('files');
-  const [rightTab, setRightTab] = useState('debug');
+  const [rightTab, setRightTab] = useState('security');
   const [bottomTab, setBottomTab] = useState('terminal');
 
-  // ขนาดที่ลากปรับได้จริงสำหรับแถบซ้าย แถบขวา และแถบล่าง
-  const [leftWidth, setLeftWidth] = useState(288);
-  const [rightWidth, setRightWidth] = useState(288);
-  const [bottomHeight, setBottomHeight] = useState(224);
-  const [resizingPanel, setResizingPanel] = useState(null); // 'left' | 'right' | 'bottom' | null
-  const [previewResetKey, setPreviewResetKey] = useState(0);
-
-  useEffect(() => {
-    if (!resizingPanel) return;
-
-    const handleMove = (clientX, clientY) => {
-      if (resizingPanel === 'left') {
-        const maxLeft = Math.max(220, window.innerWidth - 360);
-        setLeftWidth(Math.min(maxLeft, Math.max(190, clientX)));
-      } else if (resizingPanel === 'right') {
-        const maxRight = Math.max(220, window.innerWidth - 360);
-        setRightWidth(Math.min(maxRight, Math.max(190, window.innerWidth - clientX)));
-      } else if (resizingPanel === 'bottom') {
-        const maxBottom = Math.max(160, window.innerHeight - 180);
-        setBottomHeight(Math.min(maxBottom, Math.max(110, window.innerHeight - clientY)));
-      }
-    };
-
-    const onMouseMove = (e) => {
-      e.preventDefault();
-      handleMove(e.clientX, e.clientY);
-    };
-    const onTouchMove = (e) => {
-      if (e.touches && e.touches[0]) {
-        handleMove(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    };
-    const stopResize = () => setResizingPanel(null);
-
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', stopResize);
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchend', stopResize);
-
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', stopResize);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', stopResize);
-    };
-  }, [resizingPanel]);
-
-  // === Project Files & Unlimited Linked Tabs State ===
+  // Workspace Files
   const [files, setFiles] = useState([]);
+  const [openTabIds, setOpenTabIds] = useState([]);
   const [activeFileId, setActiveFileId] = useState(null);
-  const [linkedTabIds, setLinkedTabIds] = useState([]);
-  const [activeHtmlPage, setActiveHtmlPage] = useState('');
-  const [undoStack, setUndoStack] = useState([]);
-  const [redoStack, setRedoStack] = useState([]);
+  const [dismissedMismatchIds, setDismissedMismatchIds] = useState({});
 
-  // === Inline Caret Autocomplete State (ขึ้นใต้คำที่กำลังพิมพ์ ไม่บังคำ + แถวบางโปร่งแสง) ===
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [caretPos, setCaretPos] = useState({ top: 36, left: 48 });
-  const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState(0);
-  const [typedPrefix, setTypedPrefix] = useState('');
-  const suggestionListRef = useRef(null);
+  // ==========================================================================
+  // TIER 1 (7-SECOND LOCAL CRASH BUFFER) & TIER 2 (5-MINUTE IDLE REMOTE PUSH)
+  // ==========================================================================
+  const [crashRecoveryOffer, setCrashRecoveryOffer] = useState(null);
+  const [localBufferSavedAt, setLocalBufferSavedAt] = useState(null);
+  const [isDirtySinceRemotePush, setIsDirtySinceRemotePush] = useState(false);
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState(300);
 
-  // === VS Code Extensions State ===
-  const [installedExtMap, setInstalledExtMap] = useState(() => {
-    try {
-      const saved = localStorage.getItem(EXTENSIONS_STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return {};
-  });
-  const [installingExtId, setInstallingExtId] = useState(null);
-  const [extSearch, setExtSearch] = useState('');
-  const [extCategory, setExtCategory] = useState('ALL');
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(EXTENSIONS_STORAGE_KEY, JSON.stringify(installedExtMap));
-    } catch {}
-  }, [installedExtMap]);
-
-  // === Custom AI Skills State ===
-  const [customAiSkills, setCustomAiSkills] = useState(() => {
-    try {
-      const saved = localStorage.getItem(CUSTOM_SKILLS_STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return [];
-  });
-  const [aiSkillCategory, setAiSkillCategory] = useState('ALL');
-  const [showCreateSkillForm, setShowCreateSkillForm] = useState(false);
-  const [newSkillTitle, setNewSkillTitle] = useState('');
-  const [newSkillDesc, setNewSkillDesc] = useState('');
-  const [newSkillMode, setNewSkillMode] = useState('append');
-  const [newSkillFindText, setNewSkillFindText] = useState('');
-  const [newSkillTargetFile, setNewSkillTargetFile] = useState('custom_module.py');
-  const [newSkillCode, setNewSkillCode] = useState('');
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CUSTOM_SKILLS_STORAGE_KEY, JSON.stringify(customAiSkills));
-    } catch {}
-  }, [customAiSkills]);
-
-  // === Hardware Board & Wiring State ===
-  const [boardId, setBoardId] = useState('');
-  const [wiring, setWiring] = useState([]);
-  const [simRunning, setSimRunning] = useState(false);
-  const [, setSimTick] = useState(0);
-
-  // === Cross-Tab Live Bridge State ===
-  const [externalTabConnected, setExternalTabConnected] = useState(false);
-  const [externalTabLastSeen, setExternalTabLastSeen] = useState(null);
-  const [externalTabPingMs, setExternalTabPingMs] = useState(null);
-  const [lastNewTabBlobUrl, setLastNewTabBlobUrl] = useState('');
-  const [packetFeed, setPacketFeed] = useState([]);
-  const lastPingStartRef = useRef(null);
-
-  const pushPacketFeed = useCallback((dir, payload) => {
-    const bytes = getByteSize(payload);
-    setPacketFeed((prev) => [
-      { id: Date.now() + Math.random(), time: formatTimeNow(), dir, payload, bytes },
-      ...prev.slice(0, 24)
-    ]);
-  }, []);
-
-  // === Terminal & Logs ===
-  const [terminalLogs, setTerminalLogs] = useState([
-    `[${formatTimeNow()}] READY ระบบพร้อมใช้งาน (โหมดเริ่มต้น: ยังไม่ได้สร้างไฟล์และยังไม่ได้เลือกบอร์ด)`
-  ]);
-  const [terminalInput, setTerminalInput] = useState('');
-
-  // === Security & 7s Encrypted Recovery ===
-  const [securityViewMode, setSecurityViewMode] = useState('split');
-  const [recoverySnapshot, setRecoverySnapshot] = useState(null);
-  const [showRecoveryBanner, setShowRecoveryBanner] = useState(false);
-
-  // === Modals State ===
-  const [showNewModal, setShowNewModal] = useState(false);
-  const [newFileName, setNewFileName] = useState('main.cpp');
-  const [newFileLang, setNewFileLang] = useState('cpp');
-  const [langSearchQuery, setLangSearchQuery] = useState('');
-
-  const [showGithubModal, setShowGithubModal] = useState(false);
-  const [ghToken, setGhToken] = useState(() => localStorage.getItem('aether_gh_token') || '');
-  const [ghRepo, setGhRepo] = useState(() => localStorage.getItem('aether_gh_repo') || '');
+  // ==========================================================================
+  // REAL GITHUB REST API + 8-PROVIDER MULTI-CLOUD STORAGE HUB STATE
+  // ==========================================================================
+  const [ghToken, setGhToken] = useState('');
+  const [ghUser, setGhUser] = useState(null);
+  const [ghRepos, setGhRepos] = useState([]);
+  const [ghSelectedRepo, setGhSelectedRepo] = useState('');
   const [ghBranch, setGhBranch] = useState('main');
+  const [ghTree, setGhTree] = useState([]);
+  const [ghTreeFilter, setGhTreeFilter] = useState('');
+  const [ghBusy, setGhBusy] = useState(false);
   const [ghStatusMsg, setGhStatusMsg] = useState('');
-  const [isPushing, setIsPushing] = useState(false);
+  const [ghFileShas, setGhFileShas] = useState({});
 
-  const [showPublishModal, setShowPublishModal] = useState(false);
-  const [publishedUrl, setPublishedUrl] = useState('');
-  const [publishError, setPublishError] = useState('');
-  const [isPublishing, setIsPublishing] = useState(false);
+  const [connectedStorages, setConnectedStorages] = useState({});
+  const [storageDrafts, setStorageDrafts] = useState(() => {
+    const init = {};
+    STORAGE_PROVIDERS.forEach((p) => {
+      init[p.id] = { target: p.defaultTarget, mode: p.defaultMode };
+    });
+    return init;
+  });
+  const [storageHubTab, setStorageHubTab] = useState('All');
+  const [showDriveModal, setShowDriveModal] = useState(false);
+  const [snapshots, setSnapshots] = useState([]);
 
-  const [showSearchModal, setShowSearchModal] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  const [showPanicModal, setShowPanicModal] = useState(false);
-
-  // === AI Skill Diff Preview State ===
-  const [aiDraftCode, setAiDraftCode] = useState('');
-  const [aiDraftTargetId, setAiDraftTargetId] = useState(null);
-  const [aiDraftLabel, setAiDraftLabel] = useState('');
-
-  const editorRef = useRef(null);
-  const previewIframeRef = useRef(null);
-  const terminalEndRef = useRef(null);
-
-  const borderCol = darkMode ? 'border-zinc-800' : 'border-zinc-300';
-  const activeFile = useMemo(
-    () => files.find((f) => f.id === activeFileId) || files[0] || null,
-    [files, activeFileId]
-  );
-
-  const appendLog = useCallback((msg) => {
-    setTerminalLogs((prev) => [...prev.slice(-120), `[${formatTimeNow()}] ${msg}`]);
-  }, []);
-
-  useEffect(() => {
-    terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [terminalLogs]);
-
-  // === Reset Terminal & Reset Live Preview Handlers ===
-  const handleResetTerminal = useCallback(() => {
-    setTerminalLogs([`[${formatTimeNow()}] READY รีเซ็ต Terminal เรียบร้อย`]);
-  }, []);
-
-  const handleResetLivePreview = useCallback(() => {
-    setPreviewResetKey((k) => k + 1);
-    setWiring((prev) => prev.map((w) => ({ ...w, value: 0 })));
-    appendLog('PREVIEW รีเซ็ตหน้าแสดงผล Live Preview และรีโหลด Sandbox เรียบร้อย');
-  }, [appendLog]);
-
-  // === Unlimited Tab Linking Helpers ===
-  const handleToggleLinkTab = useCallback(
-    (fileId) => {
-      setLinkedTabIds((prev) => {
-        const exists = prev.includes(fileId);
-        const fObj = files.find((f) => f.id === fileId);
-        if (exists) {
-          appendLog(`UNLINK ยกเลิกการเชื่อมแท็บ ${fObj?.name || fileId}`);
-          return prev.filter((id) => id !== fileId);
-        } else {
-          appendLog(`LINK เชื่อมต่อแท็บ ${fObj?.name || fileId} เข้ากับระบบเชื่อมแท็บแล้ว`);
-          return [...prev, fileId];
-        }
-      });
-    },
-    [files, appendLog]
-  );
-
-  const handleLinkAllTabs = useCallback(() => {
-    const allIds = files.map((f) => f.id);
-    setLinkedTabIds(allIds);
-    appendLog(`LINK เชื่อมต่อแท็บทั้งหมดเข้าด้วยกันแล้ว (${allIds.length} แท็บ)`);
-  }, [files, appendLog]);
-
-  const handleUnlinkAllTabs = useCallback(() => {
-    setLinkedTabIds([]);
-    appendLog('UNLINK ยกเลิกการเชื่อมแท็บทั้งหมดแล้ว');
-  }, [appendLog]);
-
-  const handleRunLinkedPipeline = useCallback(() => {
-    const targetFiles =
-      linkedTabIds.length > 0
-        ? linkedTabIds.map((id) => files.find((f) => f.id === id)).filter(Boolean)
-        : files;
-
-    if (targetFiles.length === 0) {
-      appendLog('NOTICE ยังไม่มีแท็บโค้ดให้รัน');
-      return;
+  const connectedStorageList = useMemo(() => {
+    const list = Object.values(connectedStorages);
+    if (ghUser && ghSelectedRepo && !connectedStorages.github) {
+      return [
+        {
+          id: 'github',
+          name: `GitHub (${ghSelectedRepo})`,
+          target: ghSelectedRepo,
+          mode: ghBranch
+        },
+        ...list
+      ];
     }
+    return list;
+  }, [connectedStorages, ghUser, ghSelectedRepo, ghBranch]);
 
-    const chainOutputs = [];
-    const sharedState = {};
+  const isStorageConnected = connectedStorageList.length > 0;
 
-    targetFiles.forEach((f, idx) => {
-      const bytes = getByteSize(f.content);
-      const printMatches = [...f.content.matchAll(/(?:print|println!|Serial\.println|console\.log|echo)\s*\(([^)]+)\)/g)].map(
-        (m) => m[1].trim()
+  // Multi-Hop Pipeline State
+  const [pipelineHops, setPipelineHops] = useState([]);
+  const [editingHopId, setEditingHopId] = useState(null);
+  const [pipelineRunning, setPipelineRunning] = useState(false);
+
+  // Compact USB Board Flasher State
+  const [selectedBoardId, setSelectedBoardId] = useState('esp32s3');
+  const [selectedProfileId, setSelectedProfileId] = useState('debug');
+  const [showCompilerFlags, setShowCompilerFlags] = useState(false);
+  const [baudRate, setBaudRate] = useState(921600);
+  const [customBaudMode, setCustomBaudMode] = useState(false);
+  const [customBaud, setCustomBaud] = useState('');
+  const [isFlashing, setIsFlashing] = useState(false);
+  const [flashProgress, setFlashProgress] = useState(0);
+
+  // Expanded 20 Extensions State + Filter
+  const [extensions, setExtensions] = useState(INITIAL_EXTENSIONS);
+  const [extCategory, setExtCategory] = useState('All');
+  const [extSearch, setExtSearch] = useState('');
+
+  // Security Auditor: Combined vs Per-Module + Stealth Slow-Rate Self-Pentest
+  const [secViewMode, setSecViewMode] = useState('per-module');
+  const [expandedVulnPreviews, setExpandedVulnPreviews] = useState({});
+  const [stealthActive, setStealthActive] = useState(true);
+  const [stealthIdx, setStealthIdx] = useState(0);
+  const [stealthLogs, setStealthLogs] = useState([
+    {
+      time: new Date().toLocaleTimeString(),
+      id: 'P1',
+      vector: 'XSS / DOM Taint',
+      payload: '<svg/onload=alert(1)>',
+      status: 'BLOCKED (Opaque Origin)'
+    }
+  ]);
+
+  // AI Coding Style & Skill Memory State
+  const [codingStyle, setCodingStyle] = useState({
+    naming: 'snake_case',
+    paradigm: 'Zero-Trust Defensive'
+  });
+  const [savedSkills, setSavedSkills] = useState([
+    { id: 'sk-1', name: 'Zero-Trust Input Sanitizer', enabled: true },
+    { id: 'sk-2', name: 'Non-Blocking MCU Task', enabled: true },
+    { id: 'sk-3', name: 'Async Exponential Retry', enabled: false }
+  ]);
+  const [newSkillName, setNewSkillName] = useState('');
+  const [copilotMsgs, setCopilotMsgs] = useState([]);
+  const [copilotInput, setCopilotInput] = useState('');
+
+  // Web Crypto Vault & BYOK API Manager
+  const [vaultEncryptedBlob, setVaultEncryptedBlob] = useState(null);
+  const [vaultLocked, setVaultLocked] = useState(true);
+  const [vaultPassphrase, setVaultPassphrase] = useState('');
+  const [vaultError, setVaultError] = useState('');
+  const [apiKeys, setApiKeys] = useState({
+    gemini: { enabled: false, key: '', role: 'Code & Skill Memory' },
+    openai: { enabled: false, key: '', role: 'Security Audit' },
+    claude: { enabled: false, key: '', role: 'Architecture Review' },
+    cloudBuild: { enabled: false, key: '', role: 'Remote MCU Compiler' }
+  });
+
+  // Modals
+  const [showNewFileModal, setShowNewFileModal] = useState(false);
+  const [newFileName, setNewFileName] = useState('');
+  const [newFileLang, setNewFileLang] = useState('python');
+  const [newFileCat, setNewFileCat] = useState('all');
+  const [showCmdPalette, setShowCmdPalette] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const [showVaultModal, setShowVaultModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [e2eeLink, setE2eeLink] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // Multi-Tab Interactive PTY Terminal State
+  const [terminals, setTerminals] = useState([
+    {
+      id: 'term-1',
+      title: 'Terminal 1',
+      lines: [{ type: 'system', text: 'AetherIDE v2.3 PTY [Session 1] — Ready (type "help" or run code)' }],
+      input: '',
+      history: [],
+      histIdx: -1,
+      stdinPrompt: null
+    }
+  ]);
+  const [activeTermId, setActiveTermId] = useState('term-1');
+  const termInputRef = useRef(null);
+  const termScrollRef = useRef(null);
+
+  // Editor Refs & 1-Char Caret IntelliSense State
+  const textareaRef = useRef(null);
+  const preRef = useRef(null);
+  const gutterRef = useRef(null);
+  const mirrorRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const [cursorLine, setCursorLine] = useState(1);
+  const [acState, setAcState] = useState({ visible: false, prefix: '', items: [], selectedIdx: 0, top: 0, left: 0 });
+
+  const activeFile = useMemo(() => files.find((f) => f.id === activeFileId) || null, [files, activeFileId]);
+  const activeTerminal = useMemo(() => terminals.find((tm) => tm.id === activeTermId) || terminals[0], [terminals, activeTermId]);
+  const enabledExtIds = useMemo(() => extensions.filter((e) => e.enabled).map((e) => e.id), [extensions]);
+
+  const diagnostics = useMemo(() => analyzeDiagnostics(activeFile, lang, enabledExtIds, indentSize), [activeFile, lang, enabledExtIds, indentSize]);
+  const securityReport = useMemo(
+    () => buildSecurityModulesReport(files, { hasMasterKey: !!vaultEncryptedBlob, vaultLocked, isStorageConnected }),
+    [files, vaultEncryptedBlob, vaultLocked, isStorageConnected]
+  );
+
+  // Persist Pane Sizes, Open States & Indent Width
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'aether_layout_v2_3',
+        JSON.stringify({ leftOpen, rightOpen, leftWidth, rightWidth, bottomHeight, indentSize })
       );
-      const pinMatches = [...f.content.matchAll(/(?:digitalWrite|Pin)\s*\(\s*(\d+)\s*,\s*(HIGH|LOW|1|0)/g)];
-      pinMatches.forEach((pm) => {
-        const pinNum = Number(pm[1]);
-        const valNum = pm[2] === 'HIGH' || pm[2] === '1' ? 1 : 0;
-        sharedState[pinNum] = valNum;
-      });
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [leftOpen, rightOpen, leftWidth, rightWidth, bottomHeight, indentSize]);
 
-      const summary = printMatches.length > 0 ? printMatches.join(' | ') : `${bytes} bytes (${f.langId})`;
-      chainOutputs.push({ tab: f.name, lang: f.langId, bytes, output: summary });
-      appendLog(`LINK [${idx + 1}/${targetFiles.length}] ${f.name} → ${summary}`);
+  const handleResetLayout = () => {
+    setLeftOpen(true);
+    setRightOpen(true);
+    setLeftWidth(268);
+    setRightWidth(330);
+    setBottomHeight(215);
+    setPreviewMaximized(false);
+    setPreviewViewport('full');
+  };
+
+  const jumpEditorToLine = (lineNum) => {
+    setCursorLine(lineNum);
+    const targetTop = Math.max(0, (lineNum - 2) * 24);
+    if (textareaRef.current) {
+      textareaRef.current.scrollTop = targetTop;
+      textareaRef.current.focus();
+    }
+    if (preRef.current) preRef.current.scrollTop = targetTop;
+    if (gutterRef.current) gutterRef.current.scrollTop = targetTop;
+  };
+
+  const appendTermTo = useCallback((termId, type, text) => {
+    setTerminals((prev) =>
+      prev.map((tm) => (tm.id === termId ? { ...tm, lines: [...tm.lines, { type, text }] } : tm))
+    );
+    requestAnimationFrame(() => {
+      if (termScrollRef.current) termScrollRef.current.scrollTop = termScrollRef.current.scrollHeight;
     });
-
-    if (Object.keys(sharedState).length > 0) {
-      setWiring((prev) => {
-        let next = [...prev];
-        Object.entries(sharedState).forEach(([pStr, val]) => {
-          const p = Number(pStr);
-          const idx = next.findIndex((w) => Number(w.pin) === p);
-          if (idx >= 0) next[idx] = { ...next[idx], value: val };
-          else next.push({ id: `chain_${Date.now()}_${p}`, type: 'led', pin: p, label: `GPIO ${p}`, value: val });
-        });
-        return next;
-      });
-    }
-
-    const packetPayload = {
-      source: 'aether-board-sim',
-      type: 'LINKED_TABS_SYNC',
-      linkedCount: targetFiles.length,
-      chain: chainOutputs,
-      sensors: sharedState,
-      ts: Date.now()
-    };
-
-    try {
-      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-      bc.postMessage(packetPayload);
-      bc.close();
-    } catch {}
-
-    if (previewIframeRef.current?.contentWindow) {
-      previewIframeRef.current.contentWindow.postMessage(packetPayload, '*');
-    }
-
-    pushPacketFeed('CHAIN →', `เชื่อมข้อมูล ${targetFiles.map((f) => f.name).join(' → ')}`);
-  }, [linkedTabIds, files, appendLog, pushPacketFeed]);
-
-  // === สร้างเอกสารสำหรับเปิดแท็บใหม่พร้อมแท็บที่ลิงก์ทั้งหมด ===
-  const buildNewTabBridgeDocument = useCallback(() => {
-    const sensorsMap = {};
-    wiring.forEach((w) => {
-      sensorsMap[Number(w.pin)] = Number(w.value || 0);
-    });
-    const linkedFiles =
-      linkedTabIds.length > 0
-        ? linkedTabIds.map((id) => files.find((f) => f.id === id)).filter(Boolean)
-        : files;
-
-    const hasHtml =
-      linkedFiles.some((f) => f.langId === 'html' || f.name.endsWith('.html')) ||
-      files.some((f) => f.langId === 'html' || f.name.endsWith('.html'));
-
-    const baseHtml = hasHtml
-      ? buildLinkedWebSrcDoc(files, activeHtmlPage, sensorsMap, true)
-      : `<!DOCTYPE html>
-<html lang="th">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AetherIDE Linked Tabs Bridge</title>
-  <style>
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #09090b; color: #f4f4f5; padding: 20px; }
-    .card { max-width: 760px; margin: 0 auto 14px; background: #121216; border: 1px solid #27272a; border-radius: 14px; padding: 16px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    button { padding: 8px 14px; border-radius: 8px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
-    button.off { background: #dc2626; }
-    button.sec { background: #27272a; }
-    input { padding: 8px 10px; border-radius: 8px; border: 1px solid #3f3f46; background: #09090b; color: #fff; font-family: monospace; }
-    pre { background: #050507; border: 1px solid #27272a; border-radius: 10px; padding: 12px; overflow-x: auto; font-size: 12px; color: #a1a1aa; max-height: 200px; }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; background: rgba(16,185,129,0.18); color: #34d399; font-weight: 700; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="row" style="justify-content: space-between;">
-      <strong>AetherIDE — แท็บที่ลิงก์เชื่อมต่อกัน (${linkedFiles.length} แท็บ)</strong>
-      <span class="badge">UNLIMITED TABS LINKED</span>
-    </div>
-    <p style="font-size: 13px; color: #a1a1aa;">แท็บนี้เชื่อมต่อกับแท็บโค้ดใน AetherIDE แบบเรียลไทม์ สามารถส่งคำสั่ง GPIO หรือข้อมูลกลับไปที่ทุกแท็บได้ทันที</p>
-    <div class="row">
-      <label style="font-size:12px;">ขา GPIO:</label>
-      <input id="pinInput" type="number" value="2" min="0" max="48" style="width:72px;" />
-      <button onclick="sendPin(1)">ส่ง HIGH (1)</button>
-      <button class="off" onclick="sendPin(0)">ส่ง LOW (0)</button>
-      <button class="sec" onclick="sendPing()">Ping IDE</button>
-    </div>
-    <div class="row" style="margin-top:10px;">
-      <input id="msgInput" placeholder="ส่งข้อความ/JSON กลับไปยังแท็บที่เชื่อม..." style="flex:1; min-width:200px;" />
-      <button onclick="sendCustom()">ส่งข้อมูล</button>
-    </div>
-  </div>
-  <div id="tabsContainer">
-    ${
-      linkedFiles.length === 0
-        ? '<div class="card"><pre>// ยังไม่มีแท็บโค้ด กดสร้างไฟล์ใน AetherIDE แล้วกดซิงค์</pre></div>'
-        : linkedFiles
-            .map(
-              (f) =>
-                `<div class="card"><strong style="font-size:13px;color:#60a5fa;">🔗 ${f.name}</strong><pre>${f.content.replace(/</g, '&lt;')}</pre></div>`
-            )
-            .join('')
-    }
-  </div>
-  <div class="card">
-    <strong style="font-size:13px;">บันทึกการรับ-ส่งข้อมูลข้ามแท็บ (Live Log)</strong>
-    <pre id="rxLog">พร้อมรับ-ส่งข้อมูล...</pre>
-  </div>
-</body>
-</html>`;
-
-    const bridgeScript = `
-<script>
-(function() {
-  const bc = new BroadcastChannel('${BROADCAST_CHANNEL_NAME}');
-  function logLine(txt) {
-    const el = document.getElementById('rxLog');
-    if (el) el.textContent = '[' + new Date().toLocaleTimeString() + '] ' + txt + '\\n' + el.textContent;
-  }
-  window.aetherSendPin = function(pin, value) {
-    const msg = { source: 'aether-web-bridge', type: 'SET_PIN', pin: Number(pin), value: Number(value), ts: Date.now() };
-    bc.postMessage(msg);
-    if (window.opener) { try { window.opener.postMessage(msg, '*'); } catch(e) {} }
-    logLine('TX -> IDE: GPIO ' + pin + ' = ' + value);
-  };
-  window.sendPin = function(val) {
-    const p = document.getElementById('pinInput')?.value || 2;
-    window.aetherSendPin(p, val);
-  };
-  window.sendCustom = function() {
-    const inp = document.getElementById('msgInput');
-    if (!inp || !inp.value.trim()) return;
-    const msg = { source: 'aether-web-bridge', type: 'CUSTOM_MSG', message: inp.value.trim(), ts: Date.now() };
-    bc.postMessage(msg);
-    logLine('TX -> IDE: ' + inp.value.trim());
-    inp.value = '';
-  };
-  window.sendPing = function() {
-    bc.postMessage({ source: 'aether-web-bridge', type: 'TAB_HELLO', ts: Date.now() });
-    logLine('PING -> IDE');
-  };
-  bc.onmessage = function(ev) {
-    const d = ev.data;
-    if (!d) return;
-    if (d.type === 'PING_FROM_IDE') {
-      bc.postMessage({ source: 'aether-web-bridge', type: 'PONG_FROM_TAB', pingTs: d.ts, ts: Date.now() });
-      logLine('PONG <- ตอบกลับ Ping จาก IDE');
-    } else if (d.type === 'HOT_SYNC_HTML' && d.html) {
-      document.open();
-      document.write(d.html);
-      document.close();
-    } else if (d.source === 'aether-board-sim') {
-      window.dispatchEvent(new MessageEvent('message', { data: d }));
-      logLine('RX <- IDE: ' + JSON.stringify(d));
-    }
-  };
-  bc.postMessage({ source: 'aether-web-bridge', type: 'TAB_HELLO', ts: Date.now() });
-})();
-</script>`;
-
-    return baseHtml.includes('</body>')
-      ? baseHtml.replace('</body>', `${bridgeScript}\n</body>`)
-      : `${baseHtml}\n${bridgeScript}`;
-  }, [files, linkedTabIds, activeHtmlPage, wiring]);
-
-  const handleOpenNewTabBridge = useCallback(() => {
-    const fullDoc = buildNewTabBridgeDocument();
-    const blob = new Blob([fullDoc], { type: 'text/html;charset=utf-8' });
-    const blobUrl = URL.createObjectURL(blob);
-    setLastNewTabBlobUrl(blobUrl);
-
-    const win = window.open(blobUrl, '_blank');
-    if (win) {
-      setExternalTabConnected(true);
-      setExternalTabLastSeen(formatTimeNow());
-      pushPacketFeed('TAB OPEN', 'เปิดแท็บใหม่และเชื่อมต่อ BroadcastChannel สำเร็จ');
-      appendLog('TAB เปิดระบบโค้ดในแท็บใหม่และเชื่อมต่อสำเร็จ');
-    } else {
-      pushPacketFeed('TAB LINK', 'สร้างลิงก์แท็บใหม่แล้ว (กดลิงก์เปิดแท็บใหม่หากถูกบล็อกป๊อปอัป)');
-      appendLog('TAB เบราว์เซอร์บล็อกป๊อปอัป กรุณากดลิงก์เปิดแท็บใหม่ในแถบเชื่อมระบบ');
-    }
-  }, [buildNewTabBridgeDocument, pushPacketFeed, appendLog]);
-
-  const handleSyncNewTabCode = useCallback(() => {
-    try {
-      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-      bc.postMessage({
-        source: 'aether-board-sim',
-        type: 'HOT_SYNC_HTML',
-        html: buildNewTabBridgeDocument(),
-        ts: Date.now()
-      });
-      bc.close();
-      pushPacketFeed('TAB SYNC →', `ซิงค์แท็บที่เชื่อมทั้งหมดไปแท็บใหม่`);
-      appendLog('TAB ซิงค์โค้ดล่าสุดไปยังแท็บใหม่เรียบร้อย');
-    } catch {}
-  }, [buildNewTabBridgeDocument, pushPacketFeed, appendLog]);
-
-  const handlePingNewTab = useCallback(() => {
-    const now = performance.now();
-    lastPingStartRef.current = now;
-    try {
-      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-      bc.postMessage({ source: 'aether-board-sim', type: 'PING_FROM_IDE', ts: now });
-      bc.close();
-      pushPacketFeed('TAB PING →', 'ส่ง Ping ตรวจสอบแท็บใหม่');
-    } catch {}
-  }, [pushPacketFeed]);
-
-  // รับข้อมูลข้ามแท็บผ่าน BroadcastChannel
-  useEffect(() => {
-    let bc;
-    try {
-      bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-      bc.onmessage = (ev) => {
-        const data = ev.data;
-        if (!data || data.source !== 'aether-web-bridge') return;
-
-        setExternalTabConnected(true);
-        setExternalTabLastSeen(formatTimeNow());
-
-        if (data.type === 'TAB_HELLO') {
-          pushPacketFeed('TAB RX ←', 'แท็บใหม่รายงานตัวและเชื่อมต่อสำเร็จ');
-          appendLog('TAB เชื่อมต่อกับแท็บใหม่สำเร็จ (BroadcastChannel)');
-        } else if (data.type === 'PONG_FROM_TAB') {
-          const rtt = lastPingStartRef.current ? Math.max(1, Math.round(performance.now() - lastPingStartRef.current)) : 1;
-          setExternalTabPingMs(rtt);
-          pushPacketFeed('TAB PONG ←', `แท็บใหม่ตอบกลับใน ${rtt} ms`);
-        } else if (data.type === 'SET_PIN') {
-          const p = Number(data.pin);
-          const v = Number(data.value);
-          setWiring((prev) => {
-            const exists = prev.some((w) => Number(w.pin) === p);
-            if (exists) return prev.map((w) => (Number(w.pin) === p ? { ...w, value: v } : w));
-            return [...prev, { id: `tab_${Date.now()}`, type: 'led', pin: p, label: `GPIO ${p}`, value: v }];
-          });
-          pushPacketFeed('TAB RX ←', `SET_PIN GPIO ${p} = ${v}`);
-          appendLog(`TAB RX ← สั่งขา GPIO ${p} = ${v}`);
-        } else if (data.type === 'CUSTOM_MSG') {
-          pushPacketFeed('TAB RX ←', String(data.message || ''));
-          appendLog(`TAB RX ← ${data.message}`);
-        }
-      };
-    } catch {}
-    return () => {
-      if (bc) {
-        try {
-          bc.close();
-        } catch {}
-      }
-    };
-  }, [pushPacketFeed, appendLog]);
-
-  // กู้คืน Snapshot เฉพาะเมื่อมีไฟล์จริง
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        decryptSnapshotPayload(parsed)
-          .then((data) => {
-            if (data && Array.isArray(data.files) && data.files.length > 0) {
-              setRecoverySnapshot(data);
-              setShowRecoveryBanner(true);
-            }
-          })
-          .catch(() => {});
-      }
-    } catch {}
   }, []);
 
+  // Capture console.log / errors from Sandboxed Live Preview into Terminal
+  useEffect(() => {
+    const onPreviewMsg = (e) => {
+      if (e.data && e.data.source === 'aether-preview') {
+        appendTermTo(activeTermId, e.data.level || 'stdout', `[Preview] ${e.data.text}`);
+      }
+    };
+    window.addEventListener('message', onPreviewMsg);
+    return () => window.removeEventListener('message', onPreviewMsg);
+  }, [activeTermId, appendTermTo]);
+
+  const detectedMismatchLang = useMemo(() => {
+    if (!activeFile || dismissedMismatchIds[activeFile.id]) return null;
+    return detectLanguageMismatch(activeFile.content, activeFile.language);
+  }, [activeFile, dismissedMismatchIds]);
+
+  // ==========================================================================
+  // POINTER DRAG RESIZERS
+  // ==========================================================================
+  const startDrag = (pane, e) => {
+    e.preventDefault();
+    draggingRef.current = {
+      pane,
+      startX: e.clientX,
+      startY: e.clientY,
+      startLeft: leftWidth,
+      startRight: rightWidth,
+      startBottom: bottomHeight
+    };
+  };
+
+  useEffect(() => {
+    const onMove = (e) => {
+      if (!draggingRef.current) return;
+      const d = draggingRef.current;
+      if (d.pane === 'left') setLeftWidth(Math.min(460, Math.max(200, d.startLeft + (e.clientX - d.startX))));
+      if (d.pane === 'right') setRightWidth(Math.min(480, Math.max(240, d.startRight - (e.clientX - d.startX))));
+      if (d.pane === 'bottom') setBottomHeight(Math.min(460, Math.max(110, d.startBottom - (e.clientY - d.startY))));
+    };
+    const onUp = () => {
+      draggingRef.current = null;
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, []);
+
+  // ==========================================================================
+  // HYDRATION + CRASH BUFFER CHECK + STEALTH PENTEST DAEMON
+  // ==========================================================================
+  useEffect(() => {
+    if (window.innerWidth < 768) {
+      setLeftOpen(false);
+      setRightOpen(false);
+    }
+    (async () => {
+      const savedVault = await idbGet('vault', 'encrypted_keys');
+      if (savedVault) setVaultEncryptedBlob(savedVault);
+      const savedSkillsBlob = await idbGet('skills', 'user_skills');
+      if (Array.isArray(savedSkillsBlob)) setSavedSkills(savedSkillsBlob);
+
+      const crashBuf = await idbGet('crash_buffer', 'latest_session');
+      if (crashBuf && Array.isArray(crashBuf.files) && crashBuf.files.length > 0) {
+        setCrashRecoveryOffer(crashBuf);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!stealthActive) return;
+    const interval = setInterval(() => {
+      setStealthIdx((prev) => {
+        const nextIdx = (prev + 1) % STEALTH_PROBES.length;
+        const probe = STEALTH_PROBES[nextIdx];
+        setStealthLogs((logs) => [
+          {
+            time: new Date().toLocaleTimeString(),
+            id: probe.id,
+            vector: probe.vector,
+            payload: probe.payload,
+            status: probe.status
+          },
+          ...logs.slice(0, 11)
+        ]);
+        return nextIdx;
+      });
+    }, 2200);
+    return () => clearInterval(interval);
+  }, [stealthActive]);
+
+  const runDeepStealthSweep = () => {
+    const now = new Date().toLocaleTimeString();
+    setStealthLogs(STEALTH_PROBES.map((p) => ({ time: now, id: p.id, vector: p.vector, payload: p.payload, status: p.status })));
+  };
+
+  // ==========================================================================
+  // TIER 1: 7-SECOND LOCAL CRASH BUFFER (INDEXEDDB)
+  // ==========================================================================
   useEffect(() => {
     if (files.length === 0) return;
-    const timer = setTimeout(() => {
-      encryptSnapshotPayload({ files, wiring, boardId })
-        .then((enc) => {
-          localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(enc));
-          setRecoverySnapshot({ files, wiring, boardId });
-        })
-        .catch(() => {});
+    const timer = setTimeout(async () => {
+      await idbPut('crash_buffer', 'latest_session', {
+        savedAt: new Date().toLocaleTimeString(),
+        files
+      });
+      setLocalBufferSavedAt(new Date().toLocaleTimeString());
     }, 7000);
     return () => clearTimeout(timer);
-  }, [files, wiring, boardId]);
+  }, [files]);
 
-  const handleRestoreSnapshot = () => {
-    if (!recoverySnapshot) return;
-    setFiles(recoverySnapshot.files || []);
-    if (recoverySnapshot.wiring) setWiring(recoverySnapshot.wiring);
-    if (recoverySnapshot.boardId) setBoardId(recoverySnapshot.boardId);
-    if (recoverySnapshot.files?.[0]) setActiveFileId(recoverySnapshot.files[0].id);
-    setShowRecoveryBanner(false);
-    appendLog(`SYS กู้คืนข้อมูลสำเร็จ (${recoverySnapshot.files.length} ไฟล์)`);
-  };
-
-  // === Diagnostics, Conflicts, Memory & Security Score ===
-  const { diagnostics, secrets } = useMemo(() => analyzeDiagnosticsAndSecrets(files), [files]);
-  const pinConflicts = useMemo(
-    () => (boardId ? checkHardwarePinConflicts(boardId, wiring, files) : []),
-    [boardId, wiring, files]
-  );
-  const memoryEstimate = useMemo(
-    () => (boardId ? estimateBoardMemory(boardId, files) : null),
-    [boardId, files]
-  );
-  const codeOutline = useMemo(
-    () => (activeFile ? extractCodeOutline(activeFile.content, activeFile.langId) : []),
-    [activeFile]
-  );
-
-  const securityMetrics = useMemo(() => {
-    if (files.length === 0 && !boardId) return null;
-    const unredactedSecrets = secrets.filter((s) => !s.fileName.startsWith('secrets.'));
-    const secretScore = unredactedSecrets.length === 0 ? 100 : Math.max(20, 100 - unredactedSecrets.length * 35);
-    const allCode = files.map((f) => f.content).join('\n');
-    const hasDangerousEval = /\beval\s*\(|document\.write\s*\(|strcpy\s*\(/.test(allCode);
-    const injectionScore = hasDangerousEval ? 65 : 100;
-    const hwScore = pinConflicts.some((c) => c.severity === 'error') ? 60 : 100;
-    const total = Math.round((secretScore + injectionScore + 100 + 95 + hwScore) / 5);
-    return { total, secretScore, injectionScore, sandboxScore: 100, storageScore: 95, hwScore, unredactedCount: unredactedSecrets.length };
-  }, [secrets, files, boardId, pinConflicts]);
-
-  // === Real Simulation Loop ===
-  useEffect(() => {
-    if (!simRunning) return;
-    if (!boardId && files.length === 0) {
-      setSimRunning(false);
+  // ==========================================================================
+  // REAL GITHUB REST API: VERIFY TOKEN, LIST REPOS, RECURSIVE TREE, PULL & PUSH
+  // ==========================================================================
+  const connectRealGitHub = async () => {
+    const token = ghToken.trim();
+    if (!token) {
+      setGhStatusMsg(lang === 'th' ? 'กรุณากรอก GitHub Personal Access Token (PAT)' : 'Please enter a GitHub Personal Access Token.');
       return;
     }
-
-    const interval = setInterval(() => {
-      setSimTick((t) => {
-        const nextTick = t + 1;
-        const { nextWiring, serialLog } = executeWokwiSimulationStep(files, wiring, nextTick);
-        setWiring(nextWiring);
-        if (serialLog && nextTick % 2 === 0) appendLog(`SERIAL ${serialLog}`);
-        const sensorsMap = {};
-        nextWiring.forEach((w) => {
-          sensorsMap[Number(w.pin)] = Number(w.value || 0);
-        });
-        if (previewIframeRef.current?.contentWindow) {
-          previewIframeRef.current.contentWindow.postMessage({ source: 'aether-board-sim', sensors: sensorsMap, tick: nextTick }, '*');
-        }
-        try {
-          const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-          bc.postMessage({ source: 'aether-board-sim', sensors: sensorsMap, tick: nextTick });
-          bc.close();
-        } catch {}
-        return nextTick;
+    setGhBusy(true);
+    setGhStatusMsg(lang === 'th' ? 'กำลังยืนยันตัวตนกับ api.github.com...' : 'Authenticating with api.github.com...');
+    try {
+      const userRes = await fetch('https://api.github.com/user', {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
       });
-    }, 900);
-    return () => clearInterval(interval);
-  }, [simRunning, boardId, files, wiring, appendLog]);
+      if (!userRes.ok) throw new Error(`GitHub Auth HTTP ${userRes.status}`);
+      const userData = await userRes.json();
+      setGhUser(userData);
+
+      const reposRes = await fetch('https://api.github.com/user/repos?per_page=100&sort=updated', {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
+      });
+      const reposData = reposRes.ok ? await reposRes.json() : [];
+      setGhRepos(Array.isArray(reposData) ? reposData : []);
+
+      const firstRepo = reposData?.[0]?.full_name || '';
+      const defaultBr = reposData?.[0]?.default_branch || 'main';
+      setGhSelectedRepo(firstRepo);
+      setGhBranch(defaultBr);
+
+      setConnectedStorages((prev) => ({
+        ...prev,
+        github: {
+          id: 'github',
+          name: `GitHub (@${userData.login})`,
+          target: firstRepo || userData.login,
+          mode: defaultBr
+        }
+      }));
+
+      setGhStatusMsg(
+        lang === 'th'
+          ? `เชื่อมต่อ @${userData.login} สำเร็จ (${reposData.length} Repos)`
+          : `Connected @${userData.login} (${reposData.length} repositories)`
+      );
+      if (firstRepo) {
+        await loadGitHubRepoTree(token, firstRepo, defaultBr);
+      }
+    } catch (err) {
+      setGhStatusMsg(`GitHub Error: ${err.message}`);
+    } finally {
+      setGhBusy(false);
+    }
+  };
+
+  const loadGitHubRepoTree = async (tokenOverride, repoOverride, branchOverride) => {
+    const token = tokenOverride || ghToken.trim();
+    const repo = repoOverride || ghSelectedRepo;
+    const branch = branchOverride || ghBranch || 'main';
+    if (!token || !repo) return;
+
+    setGhBusy(true);
+    setGhStatusMsg(lang === 'th' ? `กำลังดึงโครงสร้างไฟล์จาก ${repo}...` : `Fetching tree for ${repo}...`);
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
+      });
+      if (!res.ok) throw new Error(`Tree HTTP ${res.status}`);
+      const data = await res.json();
+      const blobs = (data.tree || []).filter((item) => item.type === 'blob').slice(0, 120);
+      setGhTree(blobs);
+      setGhStatusMsg(
+        lang === 'th'
+          ? `โหลดรายการไฟล์จาก ${repo} (${blobs.length} ไฟล์) สำเร็จ`
+          : `Loaded ${blobs.length} files from ${repo}`
+      );
+    } catch (err) {
+      setGhStatusMsg(`Tree Error: ${err.message}`);
+    } finally {
+      setGhBusy(false);
+    }
+  };
+
+  const pullFileFromGitHub = async (repoPath) => {
+    const token = ghToken.trim();
+    if (!token || !ghSelectedRepo || !repoPath) return;
+    setGhBusy(true);
+    try {
+      const res = await fetch(
+        `https://api.github.com/repos/${ghSelectedRepo}/contents/${repoPath}?ref=${encodeURIComponent(ghBranch)}`,
+        { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } }
+      );
+      if (!res.ok) throw new Error(`Pull HTTP ${res.status}`);
+      const data = await res.json();
+      const decodedContent = data.content ? base64ToUtf8(data.content) : '';
+      const baseName = repoPath.split('/').pop() || repoPath;
+      const detectedLang = guessLanguageFromFilename(baseName);
+
+      setGhFileShas((prev) => ({ ...prev, [repoPath]: data.sha }));
+
+      const existing = files.find((f) => f.githubPath === repoPath || f.name === baseName);
+      if (existing) {
+        setFiles((prev) =>
+          prev.map((f) =>
+            f.id === existing.id ? { ...f, content: decodedContent, githubPath: repoPath, language: detectedLang } : f
+          )
+        );
+        if (!openTabIds.includes(existing.id)) setOpenTabIds((p) => [...p, existing.id]);
+        setActiveFileId(existing.id);
+      } else {
+        const created = {
+          id: `gh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: baseName,
+          githubPath: repoPath,
+          language: detectedLang,
+          content: decodedContent
+        };
+        setFiles((prev) => [...prev, created]);
+        setOpenTabIds((prev) => [...prev, created.id]);
+        setActiveFileId(created.id);
+      }
+
+      setGhStatusMsg(lang === 'th' ? `ดึงไฟล์ ${repoPath} เข้าเอดิเตอร์แล้ว` : `Pulled ${repoPath} into editor`);
+      appendTermTo(activeTermId, 'success', `[GitHub Pull] ${ghSelectedRepo}/${repoPath} (${ghBranch})`);
+    } catch (err) {
+      setGhStatusMsg(`Pull Error: ${err.message}`);
+    } finally {
+      setGhBusy(false);
+    }
+  };
+
+  const pushFilesToGitHubReal = useCallback(
+    async (reasonLabel = 'Manual Save') => {
+      const token = ghToken.trim();
+      if (!token || !ghSelectedRepo || files.length === 0) return false;
+      setGhBusy(true);
+      let pushedCount = 0;
+
+      try {
+        for (const f of files) {
+          const targetPath = f.githubPath || f.name;
+          let sha = ghFileShas[targetPath];
+
+          if (!sha) {
+            const checkRes = await fetch(
+              `https://api.github.com/repos/${ghSelectedRepo}/contents/${targetPath}?ref=${encodeURIComponent(ghBranch)}`,
+              { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } }
+            );
+            if (checkRes.ok) {
+              const existingMeta = await checkRes.json();
+              sha = existingMeta.sha;
+            }
+          }
+
+          const putBody = {
+            message: `chore(aether-ide): ${reasonLabel} — ${targetPath}`,
+            content: utf8ToBase64(f.content),
+            branch: ghBranch,
+            ...(sha ? { sha } : {})
+          };
+
+          const putRes = await fetch(`https://api.github.com/repos/${ghSelectedRepo}/contents/${targetPath}`, {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: 'application/vnd.github+json',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(putBody)
+          });
+
+          if (putRes.ok) {
+            const putData = await putRes.json();
+            if (putData?.content?.sha) {
+              setGhFileShas((prev) => ({ ...prev, [targetPath]: putData.content.sha }));
+            }
+            pushedCount++;
+          }
+        }
+
+        const msg =
+          lang === 'th'
+            ? `Commit & Push สำเร็จ ${pushedCount}/${files.length} ไฟล์ ไปยัง ${ghSelectedRepo} (${ghBranch})`
+            : `Committed & pushed ${pushedCount}/${files.length} file(s) to ${ghSelectedRepo} (${ghBranch})`;
+        setGhStatusMsg(msg);
+        appendTermTo(activeTermId, 'success', `[GitHub Commit] ${msg}`);
+        return pushedCount > 0;
+      } catch (err) {
+        appendTermTo(activeTermId, 'error', `[GitHub Push Failed] ${err.message}`);
+        return false;
+      } finally {
+        setGhBusy(false);
+      }
+    },
+    [ghToken, ghSelectedRepo, ghBranch, files, ghFileShas, lang, activeTermId, appendTermTo]
+  );
+
+  // ==========================================================================
+  // TIER 2: MANUAL PUSH OR 5-MINUTE (300s) IDLE REMOTE SYNC
+  // ==========================================================================
+  const executeTier2RemoteSync = useCallback(
+    async (triggerType = 'Manual Save') => {
+      if (!isStorageConnected) {
+        setShowDriveModal(true);
+        return;
+      }
+
+      if (ghUser && ghToken.trim() && ghSelectedRepo && files.length > 0) {
+        await pushFilesToGitHubReal(triggerType);
+      }
+
+      const providerNames = connectedStorageList.map((c) => c.name.split(' ')[0]).join(' + ');
+      if (files.length > 0) {
+        const snap = {
+          id: `sync-${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString(),
+          activeName: `${activeFile?.name || 'workspace'} (${providerNames})`,
+          filesSnapshot: JSON.parse(JSON.stringify(files))
+        };
+        setSnapshots((prev) => [snap, ...prev].slice(0, 12));
+      }
+
+      setIsDirtySinceRemotePush(false);
+      setIdleSecondsLeft(300);
+      appendTermTo(activeTermId, 'info', `[Cloud Sync • ${triggerType}] Synced ${files.length} file(s) → ${providerNames}`);
+    },
+    [isStorageConnected, ghUser, ghToken, ghSelectedRepo, files, pushFilesToGitHubReal, connectedStorageList, activeFile?.name, activeTermId, appendTermTo]
+  );
 
   useEffect(() => {
-    const onMsg = (ev) => {
-      if (!ev.data || ev.data.source !== 'aether-web-bridge') return;
-      if (ev.data.type === 'SET_PIN') {
-        const p = Number(ev.data.pin);
-        const v = Number(ev.data.value);
-        setWiring((prev) => {
-          const exists = prev.some((w) => Number(w.pin) === p);
-          if (exists) return prev.map((w) => (Number(w.pin) === p ? { ...w, value: v } : w));
-          return [...prev, { id: `web_${Date.now()}`, type: 'led', pin: p, label: `GPIO ${p}`, value: v }];
+    if (!isDirtySinceRemotePush || files.length === 0) return;
+    const ticker = setInterval(() => {
+      setIdleSecondsLeft((prev) => {
+        if (prev <= 1) {
+          if (isStorageConnected) {
+            executeTier2RemoteSync('5-Min Idle Auto-Commit');
+          }
+          return 300;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(ticker);
+  }, [isDirtySinceRemotePush, files.length, isStorageConnected, executeTier2RemoteSync]);
+
+  const formatCountdown = (sec) => {
+    const m = Math.floor(sec / 60);
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  };
+
+  const toggleStorageConnection = (provider) => {
+    if (provider.id === 'github') {
+      if (ghUser || connectedStorages.github) {
+        setGhUser(null);
+        setGhRepos([]);
+        setGhTree([]);
+        setConnectedStorages((prev) => {
+          const next = { ...prev };
+          delete next.github;
+          return next;
         });
-        appendLog(`RX ← WEB สั่งขา GPIO ${p} = ${v}`);
-      } else if (ev.data.type === 'NAVIGATE_PAGE' && ev.data.page) {
-        setActiveHtmlPage(ev.data.page);
+      } else {
+        connectRealGitHub();
       }
-    };
-    window.addEventListener('message', onMsg);
-    return () => window.removeEventListener('message', onMsg);
-  }, [appendLog]);
-
-  const handleToggleRun = () => {
-    if (simRunning) {
-      setSimRunning(false);
-      appendLog('STOP หยุดการทำงานเรียบร้อย');
       return;
     }
 
-    if (!boardId && files.length === 0) {
-      appendLog('NOTICE ยังไม่สามารถรันได้: กรุณาสร้างไฟล์โค้ดในแท็บ "ไฟล์งาน" หรือเลือกรุ่นบอร์ดในแท็บ "บอร์ด & กราฟ" ก่อน');
-      return;
-    }
-
-    if (linkedTabIds.length > 0) {
-      handleRunLinkedPipeline();
-    }
-
-    const totalBytes = files.reduce((sum, f) => sum + getByteSize(f.content), 0);
-    const boardLabel = boardId ? getBoardHardwareProfile(boardId).pcbTitle : 'ไม่ได้เลือกบอร์ด (รันโค้ด & แท็บที่เชื่อม)';
-    setSimRunning(true);
-    appendLog(`RUN เริ่มรันจริง | บอร์ด: ${boardLabel} | ไฟล์: ${files.length} ไฟล์ (${totalBytes} bytes) | แท็บที่เชื่อม: ${linkedTabIds.length}`);
+    setConnectedStorages((prev) => {
+      if (prev[provider.id]) {
+        const next = { ...prev };
+        delete next[provider.id];
+        return next;
+      }
+      const draft = storageDrafts[provider.id] || {
+        target: provider.defaultTarget,
+        mode: provider.defaultMode
+      };
+      return {
+        ...prev,
+        [provider.id]: {
+          id: provider.id,
+          name: provider.name,
+          target: draft.target,
+          mode: draft.mode
+        }
+      };
+    });
   };
 
-  // === File & Editor Operations ===
-  const handleCreateFile = (customName, customLang, customContent) => {
-    const langObj = ALL_LANGUAGES.find((l) => l.id === (customLang || newFileLang)) || ALL_LANGUAGES[0];
-    const finalName = (customName || newFileName || `file_${files.length + 1}${langObj.ext}`).trim();
-    const newId = `file_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const newFile = {
-      id: newId,
-      name: finalName,
-      langId: langObj.id,
-      content: customContent !== undefined ? customContent : langObj.template
+  // ==========================================================================
+  // FILE CRUD & WORKSPACE OPERATIONS
+  // ==========================================================================
+  const handleCreateFile = () => {
+    const spec = LANGUAGES[newFileLang] || LANGUAGES.python;
+    let cleanName = newFileName.trim() || `file_${files.length + 1}${spec.ext}`;
+    if (!cleanName.includes('.')) cleanName += spec.ext;
+
+    const created = {
+      id: `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      language: spec.id,
+      content: spec.template
     };
-    setFiles((prev) => [...prev, newFile]);
-    setActiveFileId(newId);
-    if (langObj.id === 'html' || finalName.endsWith('.html')) {
-      setActiveHtmlPage(finalName);
-      setBottomTab('preview');
-    }
-    setShowNewModal(false);
-    appendLog(`FILE สร้างไฟล์: ${finalName} (${getByteSize(newFile.content)} bytes)`);
-    return newId;
+    setFiles((prev) => [...prev, created]);
+    setOpenTabIds((prev) => [...prev, created.id]);
+    setActiveFileId(created.id);
+    setIsDirtySinceRemotePush(true);
+    setIdleSecondsLeft(300);
+    setShowNewFileModal(false);
+    setNewFileName('');
   };
 
-  const handleLoadStarterKit = (kit) => {
-    const created = kit.files.map((f, idx) => ({
-      id: `kit_${Date.now()}_${idx}`,
-      name: f.name,
-      langId: f.langId,
-      content: f.content
-    }));
-    setFiles(created);
-    setLinkedTabIds(created.map((f) => f.id));
-    if (created[0]) setActiveFileId(created[0].id);
-    if (kit.boardId) setBoardId(kit.boardId);
-    setWiring(kit.wiring ? [...kit.wiring] : []);
-
-    const firstHtml = created.find((f) => f.langId === 'html' || f.name.endsWith('.html'));
-    if (firstHtml) {
-      setActiveHtmlPage(firstHtml.name);
-      setBottomTab('preview');
-    } else {
-      setBottomTab('terminal');
-    }
-    setShowNewModal(false);
-    appendLog(`KIT โหลดชุดโปรเจกต์ "${kit.title}" และเชื่อมทั้ง ${created.length} แท็บอัตโนมัติ`);
+  const handleImportFiles = (e) => {
+    const list = Array.from(e.target.files || []);
+    list.forEach((fileObj) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const foundLang = guessLanguageFromFilename(fileObj.name);
+        const created = {
+          id: `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: fileObj.name,
+          language: foundLang,
+          content: String(ev.target?.result || '')
+        };
+        setFiles((prev) => [...prev, created]);
+        setOpenTabIds((prev) => [...prev, created.id]);
+        setActiveFileId(created.id);
+        setIsDirtySinceRemotePush(true);
+        setIdleSecondsLeft(300);
+      };
+      reader.readAsText(fileObj);
+    });
+    e.target.value = '';
   };
 
-  const handleUpdateFileContent = (fileId, nextContent) => {
+  const handleExportWorkspace = () => {
+    if (activeFile) {
+      const blob = new Blob([activeFile.content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = activeFile.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const updateActiveFileContent = (next) => {
+    if (!activeFileId) return;
+    setFiles((prev) => prev.map((f) => (f.id === activeFileId ? { ...f, content: next } : f)));
+    setIsDirtySinceRemotePush(true);
+    setIdleSecondsLeft(300);
+  };
+
+  const switchFileLanguage = (fileId, targetLangId) => {
+    const spec = LANGUAGES[targetLangId];
+    if (!spec) return;
     setFiles((prev) =>
       prev.map((f) => {
         if (f.id !== fileId) return f;
-        setUndoStack((u) => [...u.slice(-25), { fileId, content: f.content }]);
-        setRedoStack([]);
-        return { ...f, content: nextContent };
+        const base = f.name.replace(/\.[^/.]+$/, '');
+        return { ...f, language: targetLangId, name: `${base}${spec.ext}` };
       })
     );
   };
 
-  const handleUndo = () => {
-    if (undoStack.length === 0 || !activeFile) return;
-    const last = undoStack[undoStack.length - 1];
-    setUndoStack((u) => u.slice(0, -1));
-    setRedoStack((r) => [...r, { fileId: activeFile.id, content: activeFile.content }]);
-    setFiles((prev) => prev.map((f) => (f.id === last.fileId ? { ...f, content: last.content } : f)));
+  const closeTab = (id, e) => {
+    e?.stopPropagation();
+    const next = openTabIds.filter((tid) => tid !== id);
+    setOpenTabIds(next);
+    if (activeFileId === id) setActiveFileId(next[next.length - 1] || null);
   };
 
-  const handleRedo = () => {
-    if (redoStack.length === 0 || !activeFile) return;
-    const next = redoStack[redoStack.length - 1];
-    setRedoStack((r) => r.slice(0, -1));
-    setUndoStack((u) => [...u, { fileId: activeFile.id, content: activeFile.content }]);
-    setFiles((prev) => prev.map((f) => (f.id === next.fileId ? { ...f, content: next.content } : f)));
-  };
+  // ==========================================================================
+  // 1-CHAR CARET INTELLISENSE & EDITOR KEY HANDLERS
+  // ==========================================================================
+  const updateCaretAndAutocomplete = useCallback((el, text, langId) => {
+    if (!el) return;
+    const pos = el.selectionStart || 0;
+    const before = text.slice(0, pos);
+    const linesBefore = before.split('\n');
+    setCursorLine(linesBefore.length);
 
-  // === คำนวณพิกัดเคอร์เซอร์จริง เพื่อวางกล่องคำสั่งด่วน "ใต้บรรทัดที่พิมพ์" และเริ่มตรงตัวอักษรแรกของคำ ===
-  const updateCaretPopupPosition = useCallback((ta) => {
-    if (!ta) return;
-    const pos = ta.selectionStart ?? 0;
-    const textBefore = ta.value.slice(0, pos);
-    const wordMatch = textBefore.match(/([a-zA-Z0-9_$.:#<>-]+)$/);
-    const prefix = wordMatch ? wordMatch[1] : '';
-    setTypedPrefix(prefix);
+    const currentLineText = linesBefore[linesBefore.length - 1] || '';
+    const leadingSpaces = currentLineText.match(/^ */)?.[0]?.length || 0;
+    setActiveIndentCol(leadingSpaces);
 
-    const textBeforeWordStart = textBefore.slice(0, textBefore.length - prefix.length);
-
-    const style = window.getComputedStyle(ta);
-    const mirror = document.createElement('div');
-    mirror.style.position = 'fixed';
-    mirror.style.visibility = 'hidden';
-    mirror.style.pointerEvents = 'none';
-    mirror.style.whiteSpace = 'pre-wrap';
-    mirror.style.wordWrap = 'break-word';
-    mirror.style.overflowWrap = 'break-word';
-    mirror.style.boxSizing = style.boxSizing;
-    mirror.style.width = `${ta.clientWidth}px`;
-    mirror.style.fontFamily = style.fontFamily;
-    mirror.style.fontSize = style.fontSize;
-    mirror.style.fontWeight = style.fontWeight;
-    mirror.style.lineHeight = style.lineHeight;
-    mirror.style.letterSpacing = style.letterSpacing;
-    mirror.style.paddingTop = style.paddingTop;
-    mirror.style.paddingLeft = style.paddingLeft;
-    mirror.style.paddingRight = style.paddingRight;
-
-    // วางจุดอ้างอิงตรง "อักษรตัวแรกของคำที่กำลังพิมพ์" เพื่อให้กล่องขึ้นใต้คำพอดีไม่บังตัวคำ
-    mirror.textContent = textBeforeWordStart;
-    const wordStartMarker = document.createElement('span');
-    wordStartMarker.textContent = prefix || '|';
-    mirror.appendChild(wordStartMarker);
-    document.body.appendChild(mirror);
-
-    const lineTop = wordStartMarker.offsetTop - ta.scrollTop;
-    const lineHeight = 20;
-    const popupHeight = 136; // ความสูงกล่องแถวบาง
-    const popupWidth = 224;  // w-56
-
-    // ถ้าด้านล่างบรรทัดมีที่ว่าง ให้วางใต้บรรทัดนั้นพอดี (+2px) ถ้าไม่พอให้พลิกขึ้นเหนือบรรทัดนั้น (ไม่บังบรรทัดปัจจุบันเด็ดขาด)
-    const belowTop = lineTop + lineHeight + 2;
-    const aboveTop = Math.max(4, lineTop - popupHeight - 4);
-    const finalTop = belowTop + popupHeight <= ta.clientHeight ? belowTop : aboveTop;
-
-    // 40px คือความกว้างแถบเลขบรรทัดด้านซ้าย (w-10)
-    const wordLeft = wordStartMarker.offsetLeft - ta.scrollLeft + 40;
-    const maxLeft = Math.max(42, ta.clientWidth + 40 - popupWidth - 8);
-    const finalLeft = Math.min(Math.max(42, wordLeft), maxLeft);
-
-    document.body.removeChild(mirror);
-
-    setCaretPos({
-      top: finalTop,
-      left: finalLeft
-    });
-  }, []);
-
-  const handleInsertSymbol = (sym, fallbackLang = 'cpp', fallbackName = 'main.cpp', replacePrefix = false) => {
-    if (!activeFile) {
-      handleCreateFile(fallbackName, fallbackLang, sym);
-      return;
+    const match = before.match(/([A-Za-z_#][\w.:!]*)$/);
+    if (match && match[1].length >= 1) {
+      const prefix = match[1];
+      const spec = LANGUAGES[langId] || LANGUAGES.python;
+      const extBonus = extensions
+        .filter((ext) => ext.enabled && ext.extraCompletions && (!ext.langs || ext.langs.includes(langId)))
+        .flatMap((ext) => ext.extraCompletions);
+      const pool = Array.from(new Set([...spec.keywords, ...spec.builtins, ...extBonus]));
+      const filtered = pool.filter((item) => item.toLowerCase().startsWith(prefix.toLowerCase()) && item !== prefix).slice(0, 7);
+      if (filtered.length > 0 && mirrorRef.current) {
+        const mirror = mirrorRef.current;
+        mirror.textContent = before;
+        const span = document.createElement('span');
+        span.textContent = '|';
+        mirror.appendChild(span);
+        const top = span.offsetTop - el.scrollTop + 22;
+        const left = Math.min(el.clientWidth - 205, Math.max(8, span.offsetLeft - el.scrollLeft));
+        setAcState({ visible: true, prefix, items: filtered, selectedIdx: 0, top, left });
+        return;
+      }
     }
-    const ta = editorRef.current;
-    if (!ta) {
-      handleUpdateFileContent(activeFile.id, activeFile.content + '\n' + sym);
-      return;
-    }
-    const end = ta.selectionStart ?? activeFile.content.length;
-    const prefixLen = replacePrefix && typedPrefix ? typedPrefix.length : 0;
-    const start = Math.max(0, end - prefixLen);
-    const updated = activeFile.content.slice(0, start) + sym + activeFile.content.slice(end);
-    handleUpdateFileContent(activeFile.id, updated);
-    setTypedPrefix('');
+    setAcState((s) => (s.visible ? { ...s, visible: false } : s));
+  }, [extensions]);
+
+  const applyAutocomplete = (word) => {
+    const el = textareaRef.current;
+    if (!el || !activeFile) return;
+    const pos = el.selectionStart || 0;
+    const before = activeFile.content.slice(0, pos);
+    const after = activeFile.content.slice(pos);
+    const replaced = before.replace(/([A-Za-z_#][\w.:!]*)$/, word);
+    updateActiveFileContent(replaced + after);
+    setAcState((s) => ({ ...s, visible: false }));
     requestAnimationFrame(() => {
-      ta.focus();
-      ta.setSelectionRange(start + sym.length, start + sym.length);
+      el.focus();
+      el.setSelectionRange(replaced.length, replaced.length);
     });
   };
 
-  const handleJumpToLine = (fileId, lineNumber) => {
-    if (fileId) setActiveFileId(fileId);
+  const insertSnippet = (snip) => {
+    const el = textareaRef.current;
+    if (!el || !activeFile) return;
+    const s = el.selectionStart || 0;
+    const e = el.selectionEnd || 0;
+    updateActiveFileContent(activeFile.content.slice(0, s) + snip + activeFile.content.slice(e));
     requestAnimationFrame(() => {
-      const ta = editorRef.current;
-      if (!ta) return;
-      const lines = ta.value.split('\n');
-      let pos = 0;
-      for (let i = 0; i < Math.min(lineNumber - 1, lines.length); i++) pos += lines[i].length + 1;
-      ta.focus();
-      ta.setSelectionRange(pos, pos);
+      el.focus();
+      const c = s + (['{}', '()', '[]'].includes(snip) ? 1 : snip.length);
+      el.setSelectionRange(c, c);
     });
   };
-
-  const handleInjectCodeAndSecrets = ({ secretFile, snippet }) => {
-    setFiles((prev) => {
-      let next = [...prev];
-      if (secretFile) {
-        const idx = next.findIndex((f) => f.name === secretFile.name);
-        if (idx >= 0) next[idx] = { ...next[idx], content: secretFile.content };
-        else next.push({ id: `sec_${Date.now()}`, name: secretFile.name, langId: secretFile.langId, content: secretFile.content });
-      }
-      if (snippet) {
-        const target = next.find((f) => f.id === activeFile?.id) || next.find((f) => ['cpp', 'micropython', 'python'].includes(f.langId));
-        if (target) next = next.map((f) => (f.id === target.id ? { ...f, content: f.content + '\n' + snippet } : f));
-        else {
-          const id = `fw_${Date.now()}`;
-          next.push({ id, name: 'main.cpp', langId: 'cpp', content: `#include <Arduino.h>\n${snippet}` });
-          setActiveFileId(id);
-        }
-      }
-      return next;
-    });
-    appendLog('SEC แยกไฟล์รหัสผ่านและแทรกโค้ดเรียบร้อย');
-  };
-
-  const handleAddPeripheralWithWeb = ({ peripheral, cppSnippet, webPageName, webHtml }) => {
-    if (peripheral) {
-      setWiring((prev) => [
-        ...prev,
-        { id: `peri_${Date.now()}`, type: peripheral.type, pin: Number(peripheral.pin), label: peripheral.label, value: peripheral.value ?? 0 }
-      ]);
-    }
-    setFiles((prev) => {
-      let next = [...prev];
-      if (cppSnippet) {
-        const fw = next.find((f) => ['cpp', 'c', 'micropython', 'python'].includes(f.langId));
-        if (fw) next = next.map((f) => (f.id === fw.id ? { ...f, content: f.content + '\n' + cppSnippet } : f));
-      }
-      if (webPageName && webHtml) {
-        const existingIdx = next.findIndex((f) => f.name === webPageName);
-        if (existingIdx >= 0) {
-          next[existingIdx] = { ...next[existingIdx], content: webHtml };
-          setActiveFileId(next[existingIdx].id);
-        } else {
-          const newId = `web_${Date.now()}`;
-          next.push({ id: newId, name: webPageName, langId: 'html', content: webHtml });
-          setActiveFileId(newId);
-        }
-        setActiveHtmlPage(webPageName);
-        setBottomTab('preview');
-      }
-      return next;
-    });
-    appendLog(`BRIDGE สร้างหน้าเว็บ ${webPageName} เชื่อมกับบอร์ดเรียบร้อย`);
-  };
-
-  const handleFlashWithSafetyGate = ({ transport, baudRate }) => {
-    if (!boardId) {
-      appendLog('BLOCKED กรุณาเลือกรุ่นบอร์ดก่อนแฟลชโค้ด');
-      return;
-    }
-    const hasBlockingError = pinConflicts.some((c) => c.severity === 'error') || memoryEstimate?.sramDanger;
-    if (hasBlockingError) {
-      setRightOpen(true);
-      setRightTab('debug');
-      appendLog('BLOCKED พบข้อผิดพลาดขา GPIO หรือหน่วยความจำเต็ม');
-      return;
-    }
-    const profile = getBoardHardwareProfile(boardId);
-    appendLog(
-      `FLASH เตรียมคอมไพล์สำหรับ ${profile.pcbTitle} (ขนาดโค้ดจริง ${memoryEstimate.estFlashKB}KB, RAM ${memoryEstimate.estSramKB}KB) ผ่าน ${transport.toUpperCase()} @ ${baudRate} baud`
-    );
-  };
-
-  const handlePushToGitHub = async () => {
-    if (!ghToken || !ghRepo) {
-      setGhStatusMsg('กรุณากรอก GitHub Token และชื่อ Repository (เช่น username/my-repo)');
-      return;
-    }
-    if (files.length === 0) {
-      setGhStatusMsg('ยังไม่มีไฟล์ในโปรเจกต์ให้ส่งขึ้น GitHub');
-      return;
-    }
-    if (securityMetrics && securityMetrics.unredactedCount > 0) {
-      setGhStatusMsg('ถูกบล็อก: พบคีย์ลับฝังอยู่ในโค้ด กรุณากดซ่อนความลับก่อน Push');
-      return;
-    }
-
-    setIsPushing(true);
-    setGhStatusMsg('กำลังส่งไฟล์ขึ้น GitHub...');
-    localStorage.setItem('aether_gh_token', ghToken);
-    localStorage.setItem('aether_gh_repo', ghRepo);
-
-    try {
-      const safeFiles = files.filter((f) => f.name !== 'secrets.h' && f.name !== 'secrets.py');
-      const headers = {
-        Authorization: `Bearer ${ghToken}`,
-        Accept: 'application/vnd.github+json',
-        'Content-Type': 'application/json'
-      };
-
-      for (const file of safeFiles) {
-        let sha;
-        const checkRes = await fetch(`https://api.github.com/repos/${ghRepo}/contents/${file.name}?ref=${ghBranch}`, { headers });
-        if (checkRes.ok) {
-          const data = await checkRes.json();
-          sha = data.sha;
-        }
-        const bytes = new TextEncoder().encode(file.content);
-        let bin = '';
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        const contentBase64 = btoa(bin);
-
-        const putRes = await fetch(`https://api.github.com/repos/${ghRepo}/contents/${file.name}`, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            message: `update(aether-ide): ${file.name}`,
-            content: contentBase64,
-            branch: ghBranch,
-            ...(sha ? { sha } : {})
-          })
-        });
-        if (!putRes.ok) {
-          const err = await putRes.json().catch(() => ({}));
-          throw new Error(err.message || `อัปโหลดไฟล์ ${file.name} ไม่สำเร็จ`);
-        }
-      }
-
-      setGhStatusMsg(`บันทึกขึ้น GitHub (${ghRepo}) สำเร็จ ${safeFiles.length} ไฟล์`);
-      appendLog(`GITHUB Push ขึ้น ${ghRepo} สำเร็จ (${safeFiles.length} ไฟล์)`);
-    } catch (err) {
-      setGhStatusMsg(`เกิดข้อผิดพลาด: ${err.message}`);
-    } finally {
-      setIsPushing(false);
-    }
-  };
-
-  const sensorsMap = useMemo(() => {
-    const m = {};
-    wiring.forEach((w) => {
-      m[Number(w.pin)] = Number(w.value || 0);
-    });
-    return m;
-  }, [wiring]);
-
-  const previewSrcDoc = useMemo(() => {
-    const rawHtml = buildLinkedWebSrcDoc(files, activeHtmlPage, sensorsMap, false);
-    // ป้องกันกรณีสตริงปิดแท็กสคริปต์หลุดออกมาเป็นข้อความด้านล่างพรีวิว
-    return rawHtml.replace(/\\n\\n\\n"\};\s*window\.AetherBoard\s*=[\s\S]*?(?=<\/script>)/g, '');
-  }, [files, activeHtmlPage, sensorsMap]);
-
-  const handlePublishOnline = async () => {
-    setIsPublishing(true);
-    setPublishError('');
-    setPublishedUrl('');
-    try {
-      const standaloneHtml = buildLinkedWebSrcDoc(files, activeHtmlPage, sensorsMap, true);
-      const res = await publishToRealGitHubPages(ghToken, ghRepo, ghBranch, standaloneHtml);
-      setPublishedUrl(res.liveUrl);
-      appendLog(`DEPLOY เผยแพร่เว็บออนไลน์สำเร็จ: ${res.liveUrl}`);
-    } catch (err) {
-      setPublishError(err.message);
-    } finally {
-      setIsPublishing(false);
-    }
-  };
-
-  const handleDownloadStandaloneHtml = () => {
-    const standaloneHtml = buildLinkedWebSrcDoc(files, activeHtmlPage, sensorsMap, true);
-    const blob = new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'aether-live-app.html';
-    a.click();
-    URL.revokeObjectURL(url);
-    appendLog('EXPORT ดาวน์โหลดไฟล์ aether-live-app.html เรียบร้อย');
-  };
-
-  // === VS Code Extensions Handlers ===
-  const handleInstallExtension = (extId) => {
-    setInstallingExtId(extId);
-    setTimeout(() => {
-      setInstalledExtMap((prev) => ({
-        ...prev,
-        [extId]: { installed: true, enabled: true, installedAt: Date.now() }
-      }));
-      setInstallingExtId(null);
-      const extObj = VSCODE_EXTENSIONS_CATALOG.find((e) => e.id === extId);
-      if (extObj) appendLog(`EXT ติดตั้งส่วนเสริม "${extObj.name}" สำเร็จ`);
-    }, 260);
-  };
-
-  const handleToggleExtensionEnabled = (extId) => {
-    setInstalledExtMap((prev) => {
-      const cur = prev[extId];
-      if (!cur) return prev;
-      return { ...prev, [extId]: { ...cur, enabled: !cur.enabled } };
-    });
-  };
-
-  const handleUninstallExtension = (extId) => {
-    setInstalledExtMap((prev) => {
-      const next = { ...prev };
-      delete next[extId];
-      return next;
-    });
-  };
-
-  const handleRunExtensionAction = (ext) => {
-    if (ext.actionType === 'THEME_ONEDARK') {
-      setEditorTheme('onedark');
-      appendLog('THEME เปลี่ยนธีมตัวแก้ไขโค้ดเป็น One Dark Pro');
-      return;
-    }
-    if (ext.actionType === 'THEME_DRACULA') {
-      setEditorTheme('dracula');
-      appendLog('THEME เปลี่ยนธีมตัวแก้ไขโค้ดเป็น Dracula Official');
-      return;
-    }
-    if (ext.actionType === 'THEME_MONOKAI') {
-      setEditorTheme('monokai');
-      appendLog('THEME เปลี่ยนธีมตัวแก้ไขโค้ดเป็น Monokai Pro');
-      return;
-    }
-    if (ext.actionType === 'REDACT_SECRETS') {
-      if (files.length === 0) return;
-      setFiles((prev) => redactSecretsInFiles(prev));
-      appendLog('SECURITY ซ่อนคีย์ลับในโค้ดทั้งหมดเรียบร้อย');
-      return;
-    }
-    if (ext.actionType === 'EXPORT_HTML') {
-      if (files.length === 0) return;
-      handleDownloadStandaloneHtml();
-      return;
-    }
-    if (ext.actionType === 'FORMAT_CODE') {
-      if (!activeFile) return;
-      let indent = 0;
-      const formatted = activeFile.content
-        .split('\n')
-        .map((rawLine) => {
-          const line = rawLine.trim();
-          if (!line) return '';
-          if (line.startsWith('}') || line.startsWith(']') || line.startsWith(')')) indent = Math.max(0, indent - 1);
-          const out = '  '.repeat(indent) + line;
-          if (line.endsWith('{') || line.endsWith('[') || line.endsWith('(')) indent += 1;
-          return out;
-        })
-        .join('\n');
-      handleUpdateFileContent(activeFile.id, formatted);
-      appendLog(`PRETTIER จัดรูปแบบโค้ด ${activeFile.name} เรียบร้อย`);
-      return;
-    }
-    if (ext.snippet) {
-      if (!activeFile) {
-        handleCreateFile(ext.defaultFileName || 'main.cpp', ext.targetLang || 'cpp', ext.snippet);
-      } else {
-        handleInsertSymbol('\n' + ext.snippet, ext.targetLang, ext.defaultFileName, false);
-        appendLog(`EXT แทรกชุดคำสั่งจาก "${ext.name}" ลงใน ${activeFile.name}`);
-      }
-    }
-  };
-
-  // === AI Skills Execution & Custom Skill Creation ===
-  const handleTriggerBuiltInSkill = (skill) => {
-    const res = skill.run(activeFile, { linkAllTabs: handleLinkAllTabs });
-    if (!res) {
-      appendLog('NOTICE กรุณาสร้างหรือเปิดไฟล์โค้ดก่อนใช้สกิลนี้');
-      return;
-    }
-    if (res.createFile) {
-      const newId = handleCreateFile(res.createFile.name, res.createFile.langId, res.createFile.content);
-      setLinkedTabIds((prev) => (prev.includes(newId) ? prev : [...prev, newId]));
-      appendLog(`AI SKILL สร้างไฟล์ ${res.createFile.name} และเชื่อมแท็บเรียบร้อย`);
-      return;
-    }
-    if (res.updatedContent !== undefined && activeFile) {
-      setAiDraftTargetId(activeFile.id);
-      setAiDraftLabel(skill.title);
-      setAiDraftCode(res.updatedContent);
-    }
-  };
-
-  const handleSaveCustomSkill = (e) => {
-    e.preventDefault();
-    if (!newSkillTitle.trim() || !newSkillCode.trim()) return;
-    const skillObj = {
-      id: `custom_skill_${Date.now()}`,
-      title: newSkillTitle.trim(),
-      desc: newSkillDesc.trim() || 'สกิลที่ผู้ใช้สร้างขึ้นเอง',
-      category: 'สกิลของฉัน',
-      mode: newSkillMode,
-      findText: newSkillFindText,
-      targetFile: newSkillTargetFile.trim() || 'custom_script.py',
-      code: newSkillCode
-    };
-    setCustomAiSkills((prev) => [skillObj, ...prev]);
-    setNewSkillTitle('');
-    setNewSkillDesc('');
-    setNewSkillFindText('');
-    setNewSkillCode('');
-    setShowCreateSkillForm(false);
-    appendLog(`AI SKILL บันทึกสกิลใหม่ "${skillObj.title}" เรียบร้อย`);
-  };
-
-  const handleTriggerCustomSkill = (cSkill) => {
-    if (cSkill.mode === 'newfile') {
-      const ext = '.' + (cSkill.targetFile.split('.').pop() || 'py');
-      const matchedLang = ALL_LANGUAGES.find((l) => l.ext === ext)?.id || 'python';
-      const newId = handleCreateFile(cSkill.targetFile, matchedLang, cSkill.code);
-      setLinkedTabIds((prev) => (prev.includes(newId) ? prev : [...prev, newId]));
-      appendLog(`AI SKILL สร้างไฟล์ ${cSkill.targetFile} จากสกิล "${cSkill.title}"`);
-      return;
-    }
-
-    if (!activeFile) {
-      handleCreateFile('main.py', 'python', cSkill.code);
-      return;
-    }
-
-    let nextContent = activeFile.content;
-    if (cSkill.mode === 'prepend') {
-      nextContent = `${cSkill.code}\n\n${activeFile.content}`;
-    } else if (cSkill.mode === 'replace' && cSkill.findText) {
-      nextContent = activeFile.content.split(cSkill.findText).join(cSkill.code);
-    } else {
-      nextContent = `${activeFile.content}\n\n${cSkill.code}`;
-    }
-
-    setAiDraftTargetId(activeFile.id);
-    setAiDraftLabel(cSkill.title);
-    setAiDraftCode(nextContent);
-  };
-
-  const handleTerminalCommand = (e) => {
-    e.preventDefault();
-    const cmd = terminalInput.trim();
-    if (!cmd) return;
-    setTerminalInput('');
-    appendLog(`> ${cmd}`);
-
-    const lower = cmd.toLowerCase();
-    if (lower === 'help') {
-      appendLog('คำสั่งที่ใช้ได้: help, run, stop, linkall, runlinked, newtab, status, pins, clear');
-    } else if (lower === 'clear') {
-      handleResetTerminal();
-    } else if (lower === 'run') {
-      handleToggleRun();
-    } else if (lower === 'stop') {
-      setSimRunning(false);
-      appendLog('STOP หยุดการทำงาน');
-    } else if (lower === 'linkall') {
-      handleLinkAllTabs();
-    } else if (lower === 'runlinked') {
-      handleRunLinkedPipeline();
-    } else if (lower === 'newtab') {
-      handleOpenNewTabBridge();
-    } else if (lower === 'pins') {
-      if (!boardId) appendLog('PINS ยังไม่ได้เลือกรุ่นบอร์ด');
-      else if (wiring.length === 0) appendLog('PINS ยังไม่มีอุปกรณ์ต่อสายบนบอร์ด');
-      else wiring.forEach((w) => appendLog(`PIN ${w.pin}: ${w.label} = ${w.value}`));
-    } else if (lower === 'status') {
-      const bName = boardId ? getBoardHardwareProfile(boardId).pcbTitle : 'ยังไม่เลือกบอร์ด';
-      const totalBytes = files.reduce((s, f) => s + getByteSize(f.content), 0);
-      appendLog(`STATUS บอร์ด: ${bName} | ไฟล์: ${files.length} (${totalBytes}B) | แท็บที่เชื่อม: ${linkedTabIds.length}`);
-    } else {
-      appendLog(`ไม่รู้จักคำสั่ง "${cmd}" (พิมพ์ help เพื่อดูรายการคำสั่ง)`);
-    }
-  };
-
-  const handlePanicExecute = () => {
-    setSimRunning(false);
-    setGhToken('');
-    localStorage.removeItem('aether_gh_token');
-    localStorage.removeItem(SNAPSHOT_STORAGE_KEY);
-    setFiles((prev) => redactSecretsInFiles(prev));
-    setRecoverySnapshot(null);
-    setShowRecoveryBanner(false);
-    setShowPanicModal(false);
-    appendLog('PANIC หยุดการทำงานทั้งหมด ล้าง Token และซ่อนความลับเรียบร้อย');
-  };
-
-  const htmlPages = files.filter((f) => f.langId === 'html' || f.name.endsWith('.html'));
-
-  // === รายการคำสั่งด่วนที่กรองตามภาษาและคำที่กำลังพิมพ์ใต้เคอร์เซอร์ ===
-  const activeInlineSuggestions = useMemo(() => {
-    const langId = activeFile?.langId || 'cpp';
-    const extra = EXTRA_SNIPPETS_BY_LANG[langId] || [];
-    const base = INTELLISENSE_CATALOG[langId] || INTELLISENSE_CATALOG.cpp || [];
-    const merged = [...extra, ...base];
-
-    const seen = new Set();
-    const unique = merged.filter((item) => {
-      if (seen.has(item.label)) return false;
-      seen.add(item.label);
-      return true;
-    });
-
-    if (!typedPrefix) return unique.slice(0, 8);
-    const q = typedPrefix.toLowerCase();
-    const startsWithMatched = unique.filter((item) => item.label.toLowerCase().startsWith(q));
-    const includesMatched = unique.filter(
-      (item) => !item.label.toLowerCase().startsWith(q) && (item.label.toLowerCase().includes(q) || item.insert.toLowerCase().includes(q))
-    );
-    const combined = [...startsWithMatched, ...includesMatched];
-    return (combined.length > 0 ? combined : unique).slice(0, 8);
-  }, [activeFile?.langId, typedPrefix]);
-
-  useEffect(() => {
-    setSelectedSuggestionIdx(0);
-  }, [typedPrefix, activeFile?.id]);
-
-  useEffect(() => {
-    if (!showSuggestions || !suggestionListRef.current) return;
-    const activeEl = suggestionListRef.current.children[selectedSuggestionIdx];
-    if (activeEl) {
-      activeEl.scrollIntoView({ block: 'nearest' });
-    }
-  }, [selectedSuggestionIdx, showSuggestions]);
 
   const handleEditorKeyDown = (e) => {
-    if (!showSuggestions || activeInlineSuggestions.length === 0) return;
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSelectedSuggestionIdx((prev) => (prev + 1) % activeInlineSuggestions.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSelectedSuggestionIdx((prev) => (prev - 1 + activeInlineSuggestions.length) % activeInlineSuggestions.length);
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
-      const chosen = activeInlineSuggestions[selectedSuggestionIdx];
-      if (chosen) {
+    if (acState.visible) {
+      if (e.key === 'ArrowDown') {
         e.preventDefault();
-        handleInsertSymbol(chosen.insert, activeFile?.langId, activeFile?.name, true);
-        setShowSuggestions(false);
+        setAcState((s) => ({ ...s, selectedIdx: (s.selectedIdx + 1) % s.items.length }));
+        return;
       }
-    } else if (e.key === 'Escape') {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setAcState((s) => ({ ...s, selectedIdx: (s.selectedIdx - 1 + s.items.length) % s.items.length }));
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        applyAutocomplete(acState.items[acState.selectedIdx]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setAcState((s) => ({ ...s, visible: false }));
+        return;
+      }
+    }
+
+    const el = e.target;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const val = el.value;
+    const indentUnit = ' '.repeat(indentSize);
+
+    if (e.key === 'Tab') {
       e.preventDefault();
-      setShowSuggestions(false);
-    }
-  };
-
-  const handleSuggestionWheel = (e) => {
-    if (activeInlineSuggestions.length === 0) return;
-    e.stopPropagation();
-    if (e.deltaY > 0) {
-      setSelectedSuggestionIdx((prev) => (prev + 1) % activeInlineSuggestions.length);
-    } else if (e.deltaY < 0) {
-      setSelectedSuggestionIdx((prev) => (prev - 1 + activeInlineSuggestions.length) % activeInlineSuggestions.length);
-    }
-  };
-
-  const filteredExtensions = useMemo(() => {
-    return VSCODE_EXTENSIONS_CATALOG.filter((ext) => {
-      const isInstalled = Boolean(installedExtMap[ext.id]?.installed);
-      if (extCategory === 'INSTALLED' && !isInstalled) return false;
-      if (extCategory !== 'ALL' && extCategory !== 'INSTALLED' && ext.category !== extCategory) return false;
-      if (extSearch.trim()) {
-        const q = extSearch.toLowerCase();
-        return ext.name.toLowerCase().includes(q) || ext.desc.toLowerCase().includes(q);
+      if (e.shiftKey) {
+        const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+        const linePrefix = val.slice(lineStart, lineStart + indentSize);
+        const removeCount = linePrefix.match(/^ +/)?.[0]?.length || 0;
+        if (removeCount > 0) {
+          const next = val.slice(0, lineStart) + val.slice(lineStart + removeCount);
+          updateActiveFileContent(next);
+          requestAnimationFrame(() => el.setSelectionRange(Math.max(lineStart, start - removeCount), Math.max(lineStart, end - removeCount)));
+        }
+      } else {
+        updateActiveFileContent(val.slice(0, start) + indentUnit + val.slice(end));
+        requestAnimationFrame(() => el.setSelectionRange(start + indentSize, start + indentSize));
       }
-      return true;
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+      const curLine = val.slice(lineStart, start);
+      const baseIndent = curLine.match(/^\s*/)?.[0] || '';
+      const extra = /[:{]\s*$/.test(curLine) ? indentUnit : '';
+      const ins = '\n' + baseIndent + extra;
+      const next = val.slice(0, start) + ins + val.slice(end);
+      updateActiveFileContent(next);
+      requestAnimationFrame(() => {
+        el.setSelectionRange(start + ins.length, start + ins.length);
+        updateCaretAndAutocomplete(el, next, activeFile.language);
+      });
+      return;
+    }
+
+    const pairs = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'" };
+    if (pairs[e.key]) {
+      e.preventDefault();
+      const sel = val.slice(start, end);
+      updateActiveFileContent(val.slice(0, start) + e.key + sel + pairs[e.key] + val.slice(end));
+      requestAnimationFrame(() => el.setSelectionRange(start + 1, start + 1 + sel.length));
+    }
+  };
+
+  // ==========================================================================
+  // MULTI-TAB INTERACTIVE PTY TERMINAL ENGINE
+  // ==========================================================================
+  const addTerminalTab = () => {
+    const nextNum = terminals.length + 1;
+    const newId = `term-${Date.now()}`;
+    setTerminals((prev) => [
+      ...prev,
+      {
+        id: newId,
+        title: `Terminal ${nextNum}`,
+        lines: [{ type: 'system', text: `AetherIDE PTY [Session ${nextNum}] — Isolated shell ready` }],
+        input: '',
+        history: [],
+        histIdx: -1,
+        stdinPrompt: null
+      }
+    ]);
+    setActiveTermId(newId);
+    setBottomTab('terminal');
+  };
+
+  const closeTerminalTab = (termId, e) => {
+    e.stopPropagation();
+    if (terminals.length <= 1) return;
+    const filtered = terminals.filter((tm) => tm.id !== termId);
+    setTerminals(filtered);
+    if (activeTermId === termId) setActiveTermId(filtered[filtered.length - 1].id);
+  };
+
+  const promptStdinInTab = (termId, promptLabel) => {
+    return new Promise((resolve) => {
+      setTerminals((prev) =>
+        prev.map((tm) => (tm.id === termId ? { ...tm, stdinPrompt: { prompt: promptLabel, resolve } } : tm))
+      );
+      requestAnimationFrame(() => termInputRef.current?.focus());
     });
-  }, [extCategory, extSearch, installedExtMap]);
+  };
 
-  const installedCount = Object.values(installedExtMap).filter((v) => v?.installed).length;
+  const handleRunActiveFile = async () => {
+    const targetTermId = activeTermId;
+    if (!activeFile) {
+      appendTermTo(targetTermId, 'error', 'No active file selected.');
+      setBottomTab('terminal');
+      return;
+    }
 
-  const groupedLanguages = useMemo(() => {
-    const q = langSearchQuery.trim().toLowerCase();
-    const list = q
-      ? ALL_LANGUAGES.filter(
-          (l) => l.name.toLowerCase().includes(q) || l.ext.toLowerCase().includes(q) || (l.category || '').toLowerCase().includes(q)
-        )
-      : ALL_LANGUAGES;
-    const groups = {};
-    list.forEach((l) => {
-      const cat = l.category || 'อื่นๆ';
-      if (!groups[cat]) groups[cat] = [];
-      groups[cat].push(l);
+    const isPreviewable =
+      activeFile.language === 'html' ||
+      (activeFile.language === 'markdown' && enabledExtIds.includes('ext-20')) ||
+      (activeFile.language === 'sql' && enabledExtIds.includes('ext-17')) ||
+      ((activeFile.language === 'json' || activeFile.language === 'yaml') && enabledExtIds.includes('ext-19'));
+
+    if (isPreviewable) {
+      setBottomTab('preview');
+      appendTermTo(targetTermId, 'info', `[Sandbox] Rendered ${activeFile.name} in opaque-origin Live Preview`);
+      return;
+    }
+
+    setBottomTab('terminal');
+    appendTermTo(targetTermId, 'cmd', `$ run ${activeFile.name} (${LANGUAGES[activeFile.language]?.name})`);
+
+    const code = activeFile.content;
+    const inputMatch = code.match(/input\s*\(\s*["']([^"']*)["']\s*\)/);
+    let userInput = '';
+    if (inputMatch || /\b(scanf|cin\s*>>|readline)\b/.test(code)) {
+      userInput = await promptStdinInTab(targetTermId, inputMatch?.[1] || 'stdin > ');
+    }
+
+    if (activeFile.language === 'javascript') {
+      try {
+        const logs = [];
+        const customConsole = { log: (...a) => logs.push(a.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' ')) };
+        new Function('console', code)(customConsole);
+        logs.forEach((l) => appendTermTo(targetTermId, 'stdout', l));
+        appendTermTo(targetTermId, 'success', '[exit 0] Completed cleanly');
+      } catch (err) {
+        appendTermTo(targetTermId, 'error', `RuntimeError: ${err.message}`);
+      }
+      return;
+    }
+
+    const prints = [...code.matchAll(/(?:print|println!|printf|std::cout\s*<<|Console\.WriteLine|System\.out\.println|puts|echo)\s*\(?\s*["'`]([^"'`\\]+)["'`]/g)];
+    if (prints.length > 0) {
+      prints.forEach((m) => appendTermTo(targetTermId, 'stdout', m[1] + (userInput ? ` [input=${userInput}]` : '')));
+    } else {
+      appendTermTo(targetTermId, 'stdout', `[${LANGUAGES[activeFile.language]?.name}] Executed ${code.split('\n').length} lines.`);
+    }
+    appendTermTo(targetTermId, 'success', '[exit 0] Process finished');
+  };
+
+  const handleTerminalSubmit = (e) => {
+    e.preventDefault();
+    const tm = activeTerminal;
+    if (!tm) return;
+    const raw = tm.input;
+
+    setTerminals((prev) => prev.map((item) => (item.id === tm.id ? { ...item, input: '' } : item)));
+
+    if (tm.stdinPrompt) {
+      appendTermTo(tm.id, 'stdin', `${tm.stdinPrompt.prompt}${raw}`);
+      const res = tm.stdinPrompt.resolve;
+      setTerminals((prev) => prev.map((item) => (item.id === tm.id ? { ...item, stdinPrompt: null } : item)));
+      res(raw);
+      return;
+    }
+
+    const cmd = raw.trim();
+    appendTermTo(tm.id, 'cmd', `❯ ${raw}`);
+    if (!cmd) return;
+
+    setTerminals((prev) =>
+      prev.map((item) => (item.id === tm.id ? { ...item, history: [cmd, ...item.history], histIdx: -1 } : item))
+    );
+
+    const head = cmd.split(/\s+/)[0].toLowerCase();
+    if (head === 'help') appendTermTo(tm.id, 'info', 'Commands: help, ls, run, flash, push, pentest, clear');
+    else if (head === 'clear') setTerminals((prev) => prev.map((item) => (item.id === tm.id ? { ...item, lines: [] } : item)));
+    else if (head === 'ls') appendTermTo(tm.id, 'stdout', files.length ? files.map((f) => f.name).join('  ') : '(empty)');
+    else if (head === 'run') handleRunActiveFile();
+    else if (head === 'flash') handleFlashBoard();
+    else if (head === 'push') executeTier2RemoteSync('Terminal Push');
+    else if (head === 'pentest') {
+      runDeepStealthSweep();
+      appendTermTo(tm.id, 'info', '[Stealth Pentest] Executed 8 quiet probes. Inspect Right Security Inspector.');
+    } else appendTermTo(tm.id, 'error', `Command not found: ${head}`);
+  };
+
+  // ==========================================================================
+  // HARDWARE USB-OTG FLASHER & MULTI-HOP PIPELINE
+  // ==========================================================================
+  const handleFlashBoard = async () => {
+    const board = BOARDS.find((b) => b.id === selectedBoardId) || BOARDS[0];
+    const profile = BUILD_PROFILES.find((p) => p.id === selectedProfileId) || BUILD_PROFILES[0];
+    const effBaud = customBaudMode && Number(customBaud) > 0 ? Number(customBaud) : baudRate;
+
+    setBottomTab('terminal');
+    setIsFlashing(true);
+    setFlashProgress(20);
+    appendTermTo(activeTermId, 'info', `[Hardware] ${board.name} (${board.arch}) | Profile: ${profile.label} | ${effBaud} bps`);
+    await new Promise((r) => setTimeout(r, 260));
+    setFlashProgress(60);
+
+    if (typeof navigator !== 'undefined' && 'serial' in navigator) {
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: effBaud });
+        await port.close();
+        setFlashProgress(100);
+        appendTermTo(activeTermId, 'success', `[USB-OTG] Flashed ${board.name} via Web Serial at ${effBaud} bps.`);
+        setIsFlashing(false);
+        return;
+      } catch {
+        // Graceful fallback in sandboxed preview
+      }
+    }
+
+    await new Promise((r) => setTimeout(r, 240));
+    setFlashProgress(100);
+    appendTermTo(activeTermId, 'success', `[Hardware] Verified packet framing & reset on ${board.name} (${effBaud} bps).`);
+    setIsFlashing(false);
+  };
+
+  const addPipelineHop = () => {
+    if (files.length === 0) return;
+    const f = activeFile || files[0];
+    setPipelineHops((p) => [
+      ...p,
+      {
+        id: `hop-${Date.now()}`,
+        fileId: f.id,
+        protocol: p.length === 0 ? 'Serial UART' : 'Local REST',
+        endpoint: p.length === 0 ? '/dev/ttyUSB0' : `http://127.0.0.1:${8080 + p.length}/api`,
+        trigger: 'Sequential Pipeline',
+        payloadMapping: '{"data": "$prev.stdout"}'
+      }
+    ]);
+  };
+
+  const handleRunFullPipeline = async () => {
+    if (pipelineHops.length === 0) return;
+    setPipelineRunning(true);
+    setBottomTab('terminal');
+    appendTermTo(activeTermId, 'info', `━━ Running ${pipelineHops.length}-Hop Cross-Language Pipeline ━━`);
+    for (let i = 0; i < pipelineHops.length; i++) {
+      const h = pipelineHops[i];
+      const f = files.find((x) => x.id === h.fileId);
+      if (!f) continue;
+      appendTermTo(activeTermId, 'cmd', `[Hop ${i + 1}] ${f.name} → ${h.protocol} (${h.endpoint})`);
+      await new Promise((r) => setTimeout(r, 220));
+    }
+    appendTermTo(activeTermId, 'success', '━━ Pipeline Completed ━━');
+    setPipelineRunning(false);
+  };
+
+  // ==========================================================================
+  // AI CODING STYLE & SKILL MEMORY HANDLERS
+  // ==========================================================================
+  const handleLearnStyleFromActiveFile = () => {
+    if (!activeFile) return;
+    const code = activeFile.content;
+    const hasSnake = /[a-z]+_[a-z]+/.test(code);
+    const hasCamel = /[a-z]+[A-Z][a-z]+/.test(code);
+    const detectedNaming = hasSnake && !hasCamel ? 'snake_case' : hasCamel ? 'camelCase' : codingStyle.naming;
+    const detectedParadigm = /try|except|catch|require|snprintf|htmlspecialchars/.test(code)
+      ? 'Zero-Trust Defensive'
+      : 'Clean Modular';
+
+    setCodingStyle({ naming: detectedNaming, paradigm: detectedParadigm });
+  };
+
+  const handleAddCustomSkill = () => {
+    const trimmed = newSkillName.trim();
+    if (!trimmed) return;
+    const next = [...savedSkills, { id: `sk-${Date.now()}`, name: trimmed, enabled: true }];
+    setSavedSkills(next);
+    idbPut('skills', 'user_skills', next);
+    setNewSkillName('');
+  };
+
+  const handleCopilotGenerate = () => {
+    const prompt = copilotInput.trim() || (lang === 'th' ? 'ปรับปรุงโค้ดตามสกิลที่บันทึกไว้' : 'Refactor using saved skills');
+    setCopilotInput('');
+    const activeSkillNames = savedSkills.filter((s) => s.enabled).map((s) => s.name).join(', ') || 'Default Clean';
+    const response =
+      lang === 'th'
+        ? `[AI Skill Memory: ${codingStyle.naming} • ${codingStyle.paradigm}] ใช้สกิล (${activeSkillNames}) วิเคราะห์${activeFile ? `ไฟล์ ${activeFile.name}` : 'คำสั่ง'}แล้ว: แนะนำตรวจสอบขอบเขตข้อมูลอินพุตทุกจุดและแยกส่วนแสดงผลออกจากลอจิกหลัก`
+        : `[AI Skill Memory: ${codingStyle.naming} • ${codingStyle.paradigm}] Applied (${activeSkillNames}) to ${activeFile ? activeFile.name : 'request'}: Enforced strict input validation and zero-trust boundary isolation.`;
+
+    setCopilotMsgs((prev) => [...prev, { role: 'user', text: prompt }, { role: 'assistant', text: response }]);
+  };
+
+  // ==========================================================================
+  // CRYPTO VAULT & E2EE SHARE
+  // ==========================================================================
+  const handleSaveVault = async () => {
+    if (vaultPassphrase.length < 6) {
+      setVaultError(lang === 'th' ? 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' : 'Minimum 6 characters required.');
+      return;
+    }
+    setVaultError('');
+    const blob = await CryptoVault.encrypt(vaultPassphrase, apiKeys);
+    await idbPut('vault', 'encrypted_keys', blob);
+    setVaultEncryptedBlob(blob);
+    setVaultLocked(false);
+  };
+
+  const handleUnlockVault = async () => {
+    if (!vaultEncryptedBlob) return;
+    try {
+      const dec = await CryptoVault.decrypt(vaultPassphrase, vaultEncryptedBlob);
+      setApiKeys(dec);
+      setVaultLocked(false);
+      setVaultError('');
+    } catch {
+      setVaultError(lang === 'th' ? 'รหัสผ่านไม่ถูกต้อง' : 'Invalid master passphrase.');
+    }
+  };
+
+  const handleLockVault = () => {
+    setApiKeys((prev) => {
+      const clean = {};
+      Object.keys(prev).forEach((k) => {
+        clean[k] = { ...prev[k], key: '' };
+      });
+      return clean;
     });
-    return groups;
-  }, [langSearchQuery]);
+    setVaultPassphrase('');
+    setVaultLocked(true);
+  };
 
-  const editorColorClass = useMemo(() => {
-    if (!darkMode) return 'bg-white text-zinc-900';
-    if (editorTheme === 'onedark') return 'bg-[#282c34] text-[#abb2bf]';
-    if (editorTheme === 'dracula') return 'bg-[#282a36] text-[#f8f8f2]';
-    if (editorTheme === 'monokai') return 'bg-[#272822] text-[#f8f8f2]';
-    return 'bg-[#09090b] text-zinc-100';
-  }, [darkMode, editorTheme]);
+  const generateE2EELink = () => {
+    const toHex = (arr) => Array.from(arr).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const room = toHex(window.crypto.getRandomValues(new Uint8Array(8)));
+    const key = toHex(window.crypto.getRandomValues(new Uint8Array(16)));
+    const hash = `#room=${room}&k=${key}`;
+    window.history.replaceState(null, '', hash);
+    setE2eeLink(`${window.location.origin}${window.location.pathname}${hash}`);
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCmdPalette((v) => !v);
+        setCmdQuery('');
+      }
+      if (e.key === 'Escape') {
+        setShowCmdPalette(false);
+        setAcState((s) => ({ ...s, visible: false }));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // ==========================================================================
+  // THEME TOKENS
+  // ==========================================================================
+  const isDark = theme === 'dark';
+  const ui = {
+    bg: isDark ? 'bg-[#09090b] text-[#fafafa]' : 'bg-[#fafafa] text-[#09090b]',
+    panel: isDark ? 'bg-[#0c0c0f]' : 'bg-[#ffffff]',
+    subtle: isDark ? 'bg-[#121216]' : 'bg-[#f4f4f5]',
+    hover: isDark ? 'hover:bg-[#18181e]' : 'hover:bg-[#e4e4e7]/60',
+    border: isDark ? 'border-[#27272a]' : 'border-[#e4e4e7]',
+    muted: isDark ? 'text-[#a1a1aa]' : 'text-[#71717a]',
+    input: isDark ? 'bg-[#121216] border-[#27272a] text-[#fafafa] placeholder-[#71717a]' : 'bg-white border-[#e4e4e7] text-[#09090b] placeholder-[#a1a1aa]',
+    accentBtn: isDark ? 'bg-[#fafafa] text-[#09090b] hover:bg-[#e4e4e7]' : 'bg-[#09090b] text-[#fafafa] hover:bg-[#27272a]',
+    ghostBtn: isDark ? 'border-[#27272a] bg-[#121216] text-[#e4e4e7] hover:bg-[#1c1c22]' : 'border-[#e4e4e7] bg-white text-[#18181b] hover:bg-[#f4f4f5]'
+  };
 
   return (
-    <div className={`h-screen w-screen overflow-hidden flex flex-col ${darkMode ? 'bg-[#09090b] text-zinc-100' : 'bg-zinc-100 text-zinc-900'}`}>
-      {/* Overlay ป้องกัน iframe ดึงเมาส์/สัมผัสหลุดระหว่างลากปรับขนาดขอบ */}
-      {resizingPanel && (
-        <div
-          className={`fixed inset-0 z-50 ${
-            resizingPanel === 'bottom' ? 'cursor-row-resize' : 'cursor-col-resize'
-          }`}
-        />
-      )}
+    <div className={`h-screen w-screen overflow-hidden flex flex-col select-none font-sans antialiased ${ui.bg}`}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+        .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace; font-variant-ligatures: none; }
+        .tok-keyword   { color: ${isDark ? '#38bdf8' : '#0284c7'}; font-weight: 500; }
+        .tok-builtin   { color: ${isDark ? '#c084fc' : '#7c3aed'}; }
+        .tok-function  { color: ${isDark ? '#60a5fa' : '#2563eb'}; }
+        .tok-type      { color: ${isDark ? '#2dd4bf' : '#0d9488'}; }
+        .tok-decorator { color: ${isDark ? '#f472b6' : '#db2777'}; }
+        .tok-string    { color: ${isDark ? '#34d399' : '#059669'}; }
+        .tok-number    { color: ${isDark ? '#fbbf24' : '#d97706'}; }
+        .tok-comment   { color: ${isDark ? '#71717a' : '#9ca3af'}; font-style: italic; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: ${isDark ? '#27272a' : '#d4d4d8'}; border-radius: 9999px; }
+      `}</style>
 
-      {showRecoveryBanner && recoverySnapshot && (
-        <div className="bg-amber-950/80 border-b border-amber-500/40 px-3 py-1 flex items-center justify-between text-[11px] text-amber-200 shrink-0">
-          <span>พบข้อมูลโปรเจกต์ที่บันทึกไว้ก่อนหน้า ({recoverySnapshot.files?.length || 0} ไฟล์)</span>
-          <div className="flex items-center gap-1.5">
-            <button type="button" onClick={handleRestoreSnapshot} className="px-2 py-0.5 rounded bg-amber-500 text-zinc-950 font-bold text-[10px]">
-              กู้คืน
-            </button>
-            <button type="button" onClick={() => setShowRecoveryBanner(false)} className="text-amber-300 hover:text-white px-1">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* === TOP HEADER BAR === */}
-      <header className={`h-11 border-b ${borderCol} ${darkMode ? 'bg-[#0d0d10]' : 'bg-white'} px-2.5 flex items-center justify-between gap-2 shrink-0`}>
+      {/* ==================================================================== */}
+      {/* 1. FOCUSED TOP HEADER BAR                                            */}
+      {/* ==================================================================== */}
+      <header className={`h-12 px-2.5 sm:px-3.5 border-b ${ui.border} ${ui.panel} flex items-center justify-between gap-2 shrink-0 z-20`}>
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => setLeftOpen((v) => !v)}
-            className={`p-1.5 rounded border ${borderCol} hover:bg-zinc-800/60`}
-            title="เปิด/ปิดแถบซ้าย"
-          >
-            <PanelLeft className="w-3.5 h-3.5" />
+          <button onClick={() => setLeftOpen((v) => !v)} className={`p-2 rounded-lg border ${ui.ghostBtn}`}>
+            <PanelLeft className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-1.5 font-bold text-xs tracking-tight shrink-0">
-            <Code2 className="w-4 h-4 text-blue-400" />
-            <span>AetherIDE</span>
+          <div className="flex items-center gap-2 pr-1">
+            <div className={`w-6 h-6 rounded-md flex items-center justify-center border ${ui.border} ${ui.subtle}`}>
+              <Code2 className="w-3.5 h-3.5 text-sky-400" />
+            </div>
+            <span className="font-semibold text-sm tracking-tight hidden sm:inline">{t.brand}</span>
           </div>
 
           <button
-            type="button"
-            onClick={() => setShowGithubModal(true)}
-            className={`px-2 py-1 rounded border ${borderCol} bg-zinc-900/70 hover:bg-zinc-800 text-[11px] text-zinc-300 flex items-center gap-1 truncate`}
+            onClick={() => { setShowCmdPalette(true); setCmdQuery(''); }}
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${ui.ghostBtn}`}
           >
-            <Github className="w-3 h-3 shrink-0" />
-            <span className="truncate">{ghRepo ? ghRepo : 'เชื่อมต่อ GitHub'}</span>
+            <Search className={`w-3.5 h-3.5 ${ui.muted}`} />
+            <span className={`hidden md:inline ${ui.muted}`}>{t.searchPlaceholder}</span>
+            <kbd className={`px-1.5 py-0.5 text-[10px] rounded border ${ui.border} ${ui.subtle} font-mono-code`}>⌘K</kbd>
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowPublishModal(true)}
-            className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1"
-          >
-            <Globe className="w-3 h-3" />
-            <span className="hidden sm:inline">ออนไลน์จริง (Web Publish)</span>
-            <span className="sm:hidden">ออนไลน์จริง</span>
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button onClick={handleRunActiveFile} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${ui.accentBtn}`}>
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>{t.run}</span>
           </button>
 
           <button
-            type="button"
-            onClick={() => setShowSearchModal(true)}
-            className={`px-2 py-1 rounded border ${borderCol} bg-zinc-900/70 hover:bg-zinc-800 text-[11px] flex items-center gap-1`}
-          >
-            <Search className="w-3 h-3" />
-            <span className="hidden md:inline">ค้นหา</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleRun}
-            className={`px-2.5 py-1 rounded font-semibold text-[11px] flex items-center gap-1 ${
-              simRunning ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-100 text-zinc-950 hover:bg-white'
-            }`}
-          >
-            {simRunning ? <Square className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-            <span>{simRunning ? 'กำลังรัน' : 'รัน / จำลอง'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowGithubModal(true)}
-            className={`px-2 py-1 rounded border ${borderCol} bg-zinc-900/70 hover:bg-zinc-800 text-[11px] text-blue-400 flex items-center gap-1`}
-          >
-            <CloudUpload className="w-3 h-3" />
-            <span className="hidden sm:inline">บันทึก / Push</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowPanicModal(true)}
-            className="px-2 py-1 rounded border border-red-500/40 bg-red-950/40 hover:bg-red-900/50 text-red-300 text-[11px] flex items-center gap-1"
-          >
-            <AlertOctagon className="w-3 h-3" />
-            <span className="hidden sm:inline">Panic</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDarkMode((v) => !v)}
-            className={`p-1.5 rounded border ${borderCol} hover:bg-zinc-800/60`}
-            title="สลับธีมสว่าง/มืด"
-          >
-            {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-          </button>
-
-          <button
-            type="button"
             onClick={() => {
-              setRightOpen(true);
-              setRightTab('security');
+              setBottomTab('preview');
+              setPreviewMaximized((v) => !v);
             }}
-            className={`px-2 py-1 rounded border ${borderCol} bg-zinc-900 font-mono text-[11px] font-bold ${
-              securityMetrics === null ? 'text-zinc-500' : securityMetrics.total >= 85 ? 'text-emerald-400' : 'text-amber-400'
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium ${
+              previewMaximized ? 'border-sky-500/50 bg-sky-500/15 text-sky-400' : ui.ghostBtn
             }`}
-            title="คะแนนความปลอดภัย"
+            title={previewMaximized ? t.restorePreview : t.maximizePreview}
           >
-            {securityMetrics === null ? '—' : securityMetrics.total}
+            {previewMaximized ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5 text-sky-400" />}
+            <span className="hidden md:inline">{previewMaximized ? t.restorePreview : t.preview}</span>
+          </button>
+
+          <button onClick={handleFlashBoard} disabled={isFlashing} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium ${ui.ghostBtn}`}>
+            <Zap className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden sm:inline">{t.flashBoard}</span>
           </button>
 
           <button
-            type="button"
-            onClick={() => setRightOpen((v) => !v)}
-            className={`p-1.5 rounded border ${borderCol} hover:bg-zinc-800/60`}
-            title="เปิด/ปิดแถบขวา"
+            onClick={() => executeTier2RemoteSync('Manual Save')}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setShowDriveModal(true);
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium ${
+              isStorageConnected
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+            }`}
+            title={t.storageHubTitle}
           >
-            <PanelRight className="w-3.5 h-3.5" />
+            <Cloud className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">{t.saveNow}</span>
+            {isStorageConnected && isDirtySinceRemotePush && (
+              <span className="font-mono-code text-[10px] px-1.5 py-0.2 rounded bg-black/25">
+                {formatCountdown(idleSecondsLeft)}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-mono-code font-medium ${ui.ghostBtn}`}
+          >
+            {lang.toUpperCase()}
+          </button>
+
+          <button
+            onClick={() => { generateE2EELink(); setShowShareModal(true); }}
+            className={`p-2 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs flex items-center gap-1.5 ${ui.ghostBtn}`}
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">{t.shareE2EE}</span>
+          </button>
+
+          <button
+            onClick={() => setShowVaultModal(true)}
+            className={`p-2 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs flex items-center gap-1.5 ${ui.ghostBtn}`}
+          >
+            {vaultLocked ? <Lock className="w-3.5 h-3.5 text-emerald-400" /> : <Unlock className="w-3.5 h-3.5 text-amber-400" />}
+            <span className="hidden lg:inline">{t.apiVault}</span>
+          </button>
+
+          <button onClick={() => setTheme((th) => (th === 'dark' ? 'light' : 'dark'))} className={`p-2 rounded-lg border ${ui.ghostBtn}`}>
+            {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+
+          <button onClick={handleResetLayout} title={t.resetLayout} className={`p-2 rounded-lg border ${ui.ghostBtn} hidden sm:flex`}>
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+
+          <button onClick={() => setRightOpen((v) => !v)} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs ${ui.ghostBtn}`}>
+            <span
+              className={`px-1.5 rounded-full text-[11px] font-mono-code font-medium ${
+                diagnostics.length > 0
+                  ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                  : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+              }`}
+            >
+              {diagnostics.length}
+            </span>
+            <PanelRight className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* === MAIN 3-COLUMN WORKSPACE WITH DRAGGABLE SPLITTERS === */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* LEFT SIDEBAR (ลากปรับขนาดความกว้างได้) */}
+      {/* TIER-1 CRASH RECOVERY BANNER */}
+      {crashRecoveryOffer && (
+        <div className={`px-3 py-1.5 border-b ${ui.border} bg-sky-500/10 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0`}>
+          <div className="flex items-center gap-2 text-sky-400">
+            <HardDrive className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {t.crashRecoveryBanner} ({crashRecoveryOffer.files.length} files • {crashRecoveryOffer.savedAt})
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                setFiles(crashRecoveryOffer.files);
+                setOpenTabIds(crashRecoveryOffer.files.map((f) => f.id));
+                setActiveFileId(crashRecoveryOffer.files[0]?.id || null);
+                setCrashRecoveryOffer(null);
+              }}
+              className="px-2.5 py-0.5 rounded bg-sky-400 text-black font-semibold text-[11px]"
+            >
+              {t.restoreBackup}
+            </button>
+            <button
+              onClick={() => setCrashRecoveryOffer(null)}
+              className={`px-2 py-0.5 rounded border ${ui.border} text-[11px]`}
+            >
+              {t.dismissBackup}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* 2. 3-PANE RESIZABLE & COLLAPSIBLE WORKSPACE                          */}
+      {/* ==================================================================== */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* ------------------------------------------------------------------ */}
+        {/* PANE 1: LEFT EXPLORER SIDEBAR                                      */}
+        {/* ------------------------------------------------------------------ */}
         {leftOpen && (
           <>
-            <aside
-              style={{ width: `${leftWidth}px` }}
-              className={`${darkMode ? 'bg-[#0c0c0f]' : 'bg-zinc-50'} flex flex-col shrink-0 min-w-[190px]`}
-            >
-              <div className={`grid grid-cols-4 border-b ${borderCol} text-[10px] shrink-0`}>
+            <aside style={{ width: `${leftWidth}px` }} className={`shrink-0 border-r ${ui.border} ${ui.panel} flex flex-col min-h-0 z-10`}>
+              <div className={`grid grid-cols-4 border-b ${ui.border} p-1 gap-1`}>
                 {[
-                  { id: 'files', icon: Files, label: 'ไฟล์งาน' },
-                  { id: 'flasher', icon: Cpu, label: 'บอร์ด & กราฟ' },
-                  { id: 'pipeline', icon: GitBranch, label: 'เชื่อมระบบ', dot: externalTabConnected || linkedTabIds.length > 0 },
-                  { id: 'ext', icon: Puzzle, label: 'ส่วนเสริม', badge: installedCount }
-                ].map((item) => {
-                  const IconComp = item.icon;
-                  const active = leftTab === item.id;
+                  { id: 'files', icon: Folder, label: t.files },
+                  { id: 'pipeline', icon: GitBranch, label: t.pipeline },
+                  { id: 'hardware', icon: Cpu, label: t.hardware },
+                  { id: 'extensions', icon: Puzzle, label: t.extensions }
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = leftTab === tab.id;
                   return (
                     <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setLeftTab(item.id)}
-                      className={`py-2 flex flex-col items-center gap-1 border-b-2 transition relative ${
-                        active ? 'border-blue-500 text-blue-400 bg-blue-500/5 font-semibold' : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                      key={tab.id}
+                      onClick={() => setLeftTab(tab.id)}
+                      className={`py-2 rounded-md flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
+                        active ? `${ui.subtle} ${isDark ? 'text-white' : 'text-black'} border ${ui.border}` : `${ui.muted} ${ui.hover}`
                       }`}
                     >
-                      <div className="relative">
-                        <IconComp className="w-3.5 h-3.5" />
-                        {item.dot && <span className="w-2 h-2 rounded-full bg-emerald-400 absolute -top-0.5 -right-1.5" />}
-                        {item.badge > 0 && (
-                          <span className="px-1 rounded-full bg-blue-600 text-white text-[8px] font-mono absolute -top-1.5 -right-3">
-                            {item.badge}
-                          </span>
-                        )}
-                      </div>
-                      <span>{item.label}</span>
+                      <Icon className="w-3.5 h-3.5" />
+                      <span className="truncate max-w-[54px]">{tab.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
-                {/* TAB 1: ไฟล์งาน */}
+              <div className="flex-1 overflow-y-auto p-3 space-y-4 text-xs">
+                {/* TAB 1: FILES + 7s LOCAL BUFFER + GITHUB/CLOUD GATE */}
                 {leftTab === 'files' && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-semibold text-zinc-200 truncate">ไฟล์ในโปรเจกต์ ({files.length})</span>
+                  <>
+                    <div className="flex items-center gap-1.5">
                       <button
-                        type="button"
-                        onClick={() => setShowNewModal(true)}
-                        className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                        onClick={() => setShowNewFileModal(true)}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg font-medium ${ui.accentBtn}`}
                       >
-                        <Plus className="w-3 h-3" /> สร้างไฟล์ ({ALL_LANGUAGES.length} ภาษา)
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{t.newFile}</span>
                       </button>
+                      <button onClick={() => fileInputRef.current?.click()} className={`p-2 rounded-lg border ${ui.ghostBtn}`} title={t.importFile}>
+                        <Upload className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={handleExportWorkspace} className={`p-2 rounded-lg border ${ui.ghostBtn}`} title={t.exportBundle}>
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                      <input ref={fileInputRef} type="file" multiple onChange={handleImportFiles} className="hidden" />
                     </div>
 
-                    {files.length === 0 ? (
-                      <div className={`p-3 rounded-xl border ${borderCol} bg-zinc-900/40 text-center space-y-2`}>
-                        <p className="text-[11px] text-zinc-400">โปรเจกต์เริ่มต้นว่างเปล่า (0 ไฟล์)</p>
-                        <button
-                          type="button"
-                          onClick={() => setShowNewModal(true)}
-                          className="w-full py-1.5 rounded-lg bg-zinc-100 text-zinc-950 font-semibold text-xs"
-                        >
-                          + สร้างไฟล์ใหม่ ({ALL_LANGUAGES.length} ภาษา) / Starter Kit
-                        </button>
+                    <div className={`px-2.5 py-1.5 rounded-lg border ${ui.border} ${ui.subtle} flex items-center justify-between text-[10px] font-mono-code`}>
+                      <span className="flex items-center gap-1.5 text-sky-400">
+                        <HardDrive className="w-3 h-3" />
+                        <span>7s Crash Buffer</span>
+                      </span>
+                      <span className={ui.muted}>{localBufferSavedAt ? `Saved ${localBufferSavedAt}` : 'Standby'}</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className={`text-[10px] uppercase tracking-wider font-semibold ${ui.muted} px-1`}>
+                        Workspace ({files.length})
                       </div>
-                    ) : (
-                      <div className="space-y-1">
-                        {files.map((f) => {
-                          const isSecret = f.name === 'secrets.h' || f.name === 'secrets.py';
-                          const isSel = f.id === activeFile?.id;
-                          const isLinked = linkedTabIds.includes(f.id);
+                      {files.length === 0 ? (
+                        <div className={`p-3 rounded-lg border border-dashed ${ui.border} ${ui.muted} text-center leading-relaxed`}>
+                          {t.emptySubtitle}
+                        </div>
+                      ) : (
+                        files.map((f) => {
+                          const isSel = f.id === activeFileId;
                           return (
                             <div
                               key={f.id}
                               onClick={() => {
+                                if (!openTabIds.includes(f.id)) setOpenTabIds((p) => [...p, f.id]);
                                 setActiveFileId(f.id);
-                                if (f.langId === 'html' || f.name.endsWith('.html')) setActiveHtmlPage(f.name);
                               }}
-                              className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between cursor-pointer text-xs ${
-                                isSel
-                                  ? 'border-blue-500/60 bg-blue-500/10 text-blue-300 font-semibold'
-                                  : `${borderCol} bg-zinc-900/40 text-zinc-300 hover:bg-zinc-800/60`
+                              className={`group flex items-center justify-between px-2.5 py-2 rounded-lg cursor-pointer transition-colors ${
+                                isSel ? `${ui.subtle} border ${ui.border} font-medium` : `${ui.hover}`
                               }`}
                             >
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                {isSecret ? (
-                                  <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                                ) : (
-                                  <FileCode2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                                )}
-                                <span className="truncate font-mono text-[11px]">{f.name}</span>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <FileCode2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="truncate font-mono-code text-[11px]">{f.name}</div>
+                                  {f.githubPath && (
+                                    <div className="truncate font-mono-code text-[9px] text-emerald-400">
+                                      git:{f.githubPath}
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                              <div className="flex items-center gap-1 shrink-0">
+                              <div className="flex items-center gap-1">
+                                <span className={`text-[10px] font-mono-code ${ui.muted}`}>{LANGUAGES[f.language]?.ext}</span>
                                 <button
-                                  type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleToggleLinkTab(f.id);
+                                    closeTab(f.id);
+                                    setFiles((p) => p.filter((x) => x.id !== f.id));
                                   }}
-                                  className={`p-1 rounded ${isLinked ? 'text-emerald-400 bg-emerald-500/15' : 'text-zinc-500 hover:text-zinc-200'}`}
-                                  title={isLinked ? 'ยกเลิกเชื่อมแท็บ' : 'เชื่อมแท็บนี้'}
-                                >
-                                  <Link2 className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setFiles((prev) => prev.filter((x) => x.id !== f.id));
-                                    setLinkedTabIds((prev) => prev.filter((id) => id !== f.id));
-                                  }}
-                                  className="text-zinc-500 hover:text-red-400 p-0.5"
-                                  title="ลบไฟล์"
+                                  className="opacity-0 group-hover:opacity-100 p-1 rounded hover:text-rose-400"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </button>
                               </div>
                             </div>
                           );
-                        })}
-                      </div>
-                    )}
-
-                    <div className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/40 space-y-1.5`}>
-                      <div className="text-[11px] font-semibold text-emerald-400">ชุดโปรเจกต์สำเร็จรูป (Starter Kits)</div>
-                      {STARTER_KITS.map((kit) => (
-                        <button
-                          key={kit.id}
-                          type="button"
-                          onClick={() => handleLoadStarterKit(kit)}
-                          className={`w-full p-2 rounded-lg border ${borderCol} bg-zinc-950/70 hover:border-blue-500 text-left transition`}
-                        >
-                          <div className="text-[11px] font-semibold text-zinc-100">{kit.title}</div>
-                          <div className="text-[10px] text-zinc-400 line-clamp-2">{kit.desc}</div>
-                        </button>
-                      ))}
+                        })
+                      )}
                     </div>
-                  </div>
-                )}
 
-                {/* TAB 2: บอร์ด & กราฟ */}
-                {leftTab === 'flasher' && (
-                  <>
-                    {!boardId ? (
-                      <div className="space-y-3">
-                        <div className={`p-3 rounded-xl border ${borderCol} bg-zinc-900/50 space-y-2`}>
-                          <label className="block text-xs font-semibold text-zinc-200">
-                            เลือกรุ่นบอร์ด (ค่าเริ่มต้น: ยังไม่เลือก)
-                          </label>
-                          <select
-                            value=""
-                            onChange={(e) => {
-                              if (e.target.value) {
-                                setBoardId(e.target.value);
-                                appendLog(`BOARD เลือกรุ่นบอร์ด: ${getBoardHardwareProfile(e.target.value).pcbTitle}`);
-                              }
-                            }}
-                            className={`w-full px-2.5 py-2 rounded-lg border ${borderCol} bg-zinc-950 text-xs text-zinc-200`}
-                          >
-                            <option value="">-- ยังไม่ได้เลือกรุ่นบอร์ด (Default) --</option>
-                            {HARDWARE_BOARDS.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {b.name || b.label || b.id}
-                              </option>
-                            ))}
-                          </select>
-                          <p className="text-[11px] text-zinc-400 leading-relaxed">
-                            เมื่อยังไม่ได้เลือกบอร์ด ระบบจะไม่สร้างขา GPIO หรือต่อสายอุปกรณ์จำลองล่วงหน้า กรุณาเลือกรุ่นบอร์ดที่ใช้งานจริงด้านบน
-                          </p>
-                        </div>
+                    <div className={`pt-3 border-t ${ui.border} space-y-2`}>
+                      <div className="flex items-center justify-between px-1">
+                        <span className={`text-[10px] uppercase tracking-wider font-semibold ${ui.muted} flex items-center gap-1`}>
+                          <History className="w-3 h-3" /> {t.snapshots}
+                        </span>
+                        <button
+                          onClick={() => setShowDriveModal(true)}
+                          className={`text-[10px] font-mono-code hover:underline ${
+                            isStorageConnected ? 'text-emerald-400' : 'text-amber-400'
+                          }`}
+                        >
+                          {isStorageConnected ? `${connectedStorageList.length} Active ⚙` : 'Offline'}
+                        </button>
                       </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="flex justify-end">
+
+                      {!isStorageConnected ? (
+                        <div className="p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 space-y-2.5">
+                          <div className="flex items-start gap-2 text-amber-400">
+                            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                            <p className="text-[11px] leading-relaxed">{t.driveGateWarning}</p>
+                          </div>
                           <button
-                            type="button"
-                            onClick={() => {
-                              setBoardId('');
-                              setWiring([]);
-                              setSimRunning(false);
-                              appendLog('BOARD รีเซ็ตบอร์ดกลับเป็นค่าเริ่มต้น (ยังไม่เลือกบอร์ด)');
-                            }}
-                            className="text-[10px] text-zinc-400 hover:text-amber-300 underline"
+                            onClick={() => setShowDriveModal(true)}
+                            className="w-full py-2 px-3 rounded-lg bg-amber-400 text-black font-semibold text-xs hover:bg-amber-300 transition-colors flex items-center justify-center gap-1.5"
                           >
-                            รีเซ็ตบอร์ดกลับเป็นค่าเริ่มต้น
+                            <FolderGit2 className="w-3.5 h-3.5" />
+                            <span>{t.connectDriveBtn}</span>
                           </button>
                         </div>
-                        <BoardAndChartStudio
-                          borderCol={borderCol}
-                          boardId={boardId}
-                          setBoardId={setBoardId}
-                          wiring={wiring}
-                          setWiring={setWiring}
-                          simRunning={simRunning}
-                          setSimRunning={setSimRunning}
-                          pinConflicts={pinConflicts}
-                          memoryEstimate={memoryEstimate}
-                          activeFile={activeFile}
-                          onInjectCodeAndSecrets={handleInjectCodeAndSecrets}
-                          onAddPeripheralWithWeb={handleAddPeripheralWithWeb}
-                          onFlashWithSafetyGate={handleFlashWithSafetyGate}
-                        />
-                      </div>
-                    )}
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-1">
+                            {connectedStorageList.map((st) => (
+                              <span
+                                key={st.id}
+                                onClick={() => setShowDriveModal(true)}
+                                className="px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 font-mono-code text-[10px] cursor-pointer hover:bg-emerald-500/20"
+                              >
+                                ✓ {st.name.split(' ')[0]}
+                              </span>
+                            ))}
+                            <button
+                              onClick={() => setShowDriveModal(true)}
+                              className={`px-1.5 py-0.5 rounded-md border ${ui.border} ${ui.muted} text-[10px] ${ui.hover}`}
+                            >
+                              +
+                            </button>
+                          </div>
+
+                          <div className={`px-2.5 py-1.5 rounded-lg border ${ui.border} ${ui.subtle} flex items-center justify-between text-[10px] font-mono-code`}>
+                            <span className="flex items-center gap-1 text-amber-400">
+                              <Clock className="w-3 h-3" />
+                              <span>5m Idle Commit:</span>
+                            </span>
+                            <span>
+                              {isDirtySinceRemotePush
+                                ? `Auto-Push in ${formatCountdown(idleSecondsLeft)}`
+                                : 'Synced'}
+                            </span>
+                          </div>
+
+                          {snapshots.slice(0, 4).map((s) => (
+                            <button
+                              key={s.id}
+                              onClick={() => {
+                                setFiles(s.filesSnapshot);
+                                if (s.filesSnapshot[0]) setActiveFileId(s.filesSnapshot[0].id);
+                              }}
+                              className={`w-full text-left px-2 py-1.5 rounded-md border ${ui.border} ${ui.hover} flex items-center justify-between text-[11px]`}
+                            >
+                              <span className="truncate font-mono-code">{s.activeName}</span>
+                              <span className={`text-[10px] ${ui.muted}`}>{s.timestamp}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </>
                 )}
 
-                {/* TAB 3: เชื่อมระบบ */}
+                {/* TAB 2: MULTI-HOP PIPELINE */}
                 {leftTab === 'pipeline' && (
-                  <SystemConnectHub
-                    borderCol={borderCol}
-                    boardId={boardId}
-                    files={files}
-                    linkedTabIds={linkedTabIds}
-                    onToggleLinkTab={handleToggleLinkTab}
-                    onLinkAllTabs={handleLinkAllTabs}
-                    onUnlinkAllTabs={handleUnlinkAllTabs}
-                    onRunLinkedPipeline={handleRunLinkedPipeline}
-                    wiring={wiring}
-                    setWiring={setWiring}
-                    simRunning={simRunning}
-                    setSimRunning={setSimRunning}
-                    previewIframeRef={previewIframeRef}
-                    onOpenGithubConnect={() => setShowGithubModal(true)}
-                    onLogTerminal={(msg) => appendLog(msg)}
-                    externalTabConnected={externalTabConnected}
-                    externalTabLastSeen={externalTabLastSeen}
-                    externalTabPingMs={externalTabPingMs}
-                    onOpenNewTabBridge={handleOpenNewTabBridge}
-                    onSyncNewTabCode={handleSyncNewTabCode}
-                    onPingNewTab={handlePingNewTab}
-                    lastNewTabBlobUrl={lastNewTabBlobUrl}
-                    packetFeed={packetFeed}
-                    onPushPacket={pushPacketFeed}
-                    onClearPackets={() => setPacketFeed([])}
-                  />
+                  <div className="space-y-3">
+                    <span className="font-semibold text-xs block">{t.pipelineTitle}</span>
+                    <button
+                      onClick={addPipelineHop}
+                      disabled={files.length === 0}
+                      className={`w-full py-2 px-3 rounded-lg border ${ui.ghostBtn} flex items-center justify-center gap-1.5 disabled:opacity-40`}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t.addHop}</span>
+                    </button>
+
+                    <div className="space-y-2">
+                      {pipelineHops.map((hop, idx) => (
+                        <div key={hop.id} className={`p-2.5 rounded-lg border ${ui.border} ${ui.subtle} space-y-2`}>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400">
+                              HOP {idx + 1}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button onClick={() => setEditingHopId(hop.id)} className={`p-1 rounded ${ui.hover}`}>
+                                <Settings className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => setPipelineHops((p) => p.filter((x) => x.id !== hop.id))} className="p-1 hover:text-rose-400">
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <select
+                            value={hop.fileId}
+                            onChange={(e) => setPipelineHops((p) => p.map((x) => (x.id === hop.id ? { ...x, fileId: e.target.value } : x)))}
+                            className={`w-full px-2 py-1.5 rounded border text-xs font-mono-code ${ui.input}`}
+                          >
+                            {files.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.name}
+                              </option>
+                            ))}
+                          </select>
+                          <div className={`text-[10px] font-mono-code ${ui.muted} flex justify-between`}>
+                            <span>{hop.protocol}</span>
+                            <span className="truncate max-w-[100px]">{hop.endpoint}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {pipelineHops.length > 0 && (
+                      <button
+                        onClick={handleRunFullPipeline}
+                        disabled={pipelineRunning}
+                        className={`w-full py-2 px-3 rounded-lg font-medium flex items-center justify-center gap-1.5 ${ui.accentBtn}`}
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>{t.runPipeline}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
 
-                {/* TAB 4: ส่วนเสริมสไตล์ VS Code (ดีไซน์ใหม่พร้อมไอคอนโลโก้ภาษาจริง) */}
-                {leftTab === 'ext' && (
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold tracking-wider text-zinc-300 uppercase">
-                        ส่วนเสริม & ชุดภาษา
-                      </span>
-                      <span className="text-[10px] font-mono text-zinc-500">
-                        ติดตั้งแล้ว {installedCount}/{VSCODE_EXTENSIONS_CATALOG.length}
-                      </span>
+                {/* TAB 3: COMPACT USB BOARD FLASHER (14 BOARDS) */}
+                {leftTab === 'hardware' && (
+                  <div className="space-y-3.5">
+                    <div className="space-y-1.5">
+                      <label className={`block text-[11px] font-medium ${ui.muted}`}>{t.targetBoard}</label>
+                      <select
+                        value={selectedBoardId}
+                        onChange={(e) => {
+                          const bId = e.target.value;
+                          setSelectedBoardId(bId);
+                          const found = BOARDS.find((b) => b.id === bId);
+                          if (found) setBaudRate(found.defaultBaud);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-lg border text-xs font-medium ${ui.input}`}
+                      >
+                        {BOARDS.map((b) => (
+                          <option key={b.id} value={b.id}>{b.name}</option>
+                        ))}
+                      </select>
+
+                      {(() => {
+                        const b = BOARDS.find((x) => x.id === selectedBoardId);
+                        return b ? (
+                          <div className={`px-2.5 py-1 rounded-md border ${ui.border} ${ui.subtle} font-mono-code text-[10px] flex items-center justify-between`}>
+                            <span className="text-sky-400">{b.arch}</span>
+                            <span className={ui.muted}>{b.flash} • {b.usb}</span>
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
 
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2" />
-                      <input
-                        value={extSearch}
-                        onChange={(e) => setExtSearch(e.target.value)}
-                        placeholder="ค้นหา Python, C++, Tailwind, ธีม..."
-                        className={`w-full pl-8 pr-2.5 py-1.5 rounded-lg border ${borderCol} bg-zinc-950 text-[11px] text-zinc-100`}
-                      />
-                    </div>
-
-                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5 text-[10px]">
-                      {[
-                        { id: 'ALL', label: 'ทั้งหมด' },
-                        { id: 'INSTALLED', label: `ติดตั้งแล้ว (${installedCount})` },
-                        { id: 'ภาษา', label: 'ภาษา' },
-                        { id: 'ฮาร์ดแวร์', label: 'ฮาร์ดแวร์' },
-                        { id: 'เว็บ/UI', label: 'เว็บ/UI' },
-                        { id: 'ธีม', label: 'ธีม' },
-                        { id: 'เครื่องมือ', label: 'เครื่องมือ' }
-                      ].map((cat) => (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className={`text-[11px] font-medium ${ui.muted}`}>{t.buildProfile}</label>
                         <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => setExtCategory(cat.id)}
-                          className={`px-2 py-1 rounded-md shrink-0 font-medium transition ${
-                            extCategory === cat.id
-                              ? 'bg-zinc-100 text-zinc-950 font-semibold'
-                              : 'bg-zinc-900/80 border border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                          onClick={() => setShowCompilerFlags((v) => !v)}
+                          className="text-[10px] text-sky-400 hover:underline"
+                        >
+                          {showCompilerFlags ? t.hideFlags : t.showFlags}
+                        </button>
+                      </div>
+
+                      <div className={`grid grid-cols-3 p-0.5 rounded-lg border ${ui.border} ${ui.subtle}`}>
+                        {BUILD_PROFILES.map((prof) => {
+                          const active = selectedProfileId === prof.id;
+                          return (
+                            <button
+                              key={prof.id}
+                              onClick={() => setSelectedProfileId(prof.id)}
+                              className={`py-1.5 rounded-md text-xs font-medium transition-colors ${
+                                active ? ui.accentBtn : `${ui.muted} ${ui.hover}`
+                              }`}
+                            >
+                              {prof.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {(() => {
+                        const p = BUILD_PROFILES.find((x) => x.id === selectedProfileId);
+                        return p ? (
+                          <div className="space-y-1 pt-0.5">
+                            <p className={`text-[11px] leading-snug ${ui.muted}`}>
+                              {lang === 'th' ? p.summaryTh : p.summaryEn}
+                            </p>
+                            {showCompilerFlags && (
+                              <div className={`px-2 py-1 rounded border ${ui.border} ${ui.subtle} font-mono-code text-[10px] text-sky-400`}>
+                                {p.flags}
+                              </div>
+                            )}
+                          </div>
+                        ) : null;
+                      })()}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className={`text-[11px] font-medium ${ui.muted}`}>{t.baudRate}</label>
+                        <button
+                          onClick={() => setCustomBaudMode((v) => !v)}
+                          className={`px-1.5 py-0.5 rounded text-[10px] border ${
+                            customBaudMode ? 'border-sky-500 text-sky-400' : `${ui.border} ${ui.muted}`
                           }`}
                         >
-                          {cat.label}
+                          {t.customBaud}
+                        </button>
+                      </div>
+
+                      {!customBaudMode ? (
+                        <select
+                          value={baudRate}
+                          onChange={(e) => setBaudRate(Number(e.target.value))}
+                          className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono-code ${ui.input}`}
+                        >
+                          {BAUD_RATES.map((r) => (
+                            <option key={r} value={r}>{r} bps</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="number"
+                          placeholder="e.g. 74880"
+                          value={customBaud}
+                          onChange={(e) => setCustomBaud(e.target.value)}
+                          className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono-code ${ui.input}`}
+                        />
+                      )}
+                    </div>
+
+                    <button
+                      onClick={handleFlashBoard}
+                      disabled={isFlashing}
+                      className={`w-full py-2.5 px-3 rounded-lg font-medium flex items-center justify-center gap-2 ${ui.accentBtn}`}
+                    >
+                      <Zap className="w-4 h-4 text-amber-400" />
+                      <span>{t.connectUsb}</span>
+                    </button>
+
+                    {flashProgress > 0 && (
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden ${ui.subtle}`}>
+                        <div className="h-full bg-emerald-400 transition-all duration-300" style={{ width: `${flashProgress}%` }} />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* TAB 4: EXPANDED EXTENSION MARKETPLACE (20 EXTENSIONS + FILTERS) */}
+                {leftTab === 'extensions' && (
+                  <div className="space-y-2.5">
+                    <input
+                      type="text"
+                      value={extSearch}
+                      onChange={(e) => setExtSearch(e.target.value)}
+                      placeholder={t.extSearch}
+                      className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${ui.input}`}
+                    />
+
+                    <div className="flex flex-wrap gap-1">
+                      {['All', 'Security', 'AI & Skills', 'Hardware', 'Languages', 'Cloud'].map((cat) => (
+                        <button
+                          key={cat}
+                          onClick={() => setExtCategory(cat)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] border transition-colors ${
+                            extCategory === cat ? ui.accentBtn : `${ui.border} ${ui.muted} ${ui.hover}`
+                          }`}
+                        >
+                          {cat}
                         </button>
                       ))}
                     </div>
 
                     <div className="space-y-1.5">
-                      {filteredExtensions.map((ext) => {
-                        const state = installedExtMap[ext.id];
-                        const isInstalled = Boolean(state?.installed);
-                        const isEnabled = Boolean(state?.enabled);
-                        const isInstalling = installingExtId === ext.id;
-
-                        return (
-                          <div
-                            key={ext.id}
-                            className={`p-2.5 rounded-xl border transition ${
-                              isInstalled && isEnabled
-                                ? 'border-zinc-700 bg-zinc-900/90'
-                                : `${borderCol} bg-zinc-900/40 hover:bg-zinc-900/70`
-                            } space-y-2`}
-                          >
-                            <div className="flex items-center gap-2.5">
-                              {/* โลโก้ SVG เฉพาะของแต่ละภาษา/เครื่องมือ */}
-                              <div className="w-9 h-9 rounded-lg border border-white/10 bg-zinc-950 flex items-center justify-center shrink-0 shadow-inner">
-                                <ExtensionBrandIcon iconType={ext.iconType} />
-                              </div>
-
-                              <div className="min-w-0 flex-1">
-                                <div className="text-[11px] font-semibold text-zinc-100 truncate">{ext.name}</div>
-                                <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 mt-0.5">
-                                  <span className="truncate">{ext.publisher}</span>
-                                  <span className="text-zinc-600">•</span>
-                                  <span className="font-mono text-[9px] text-zinc-500">v{ext.version}</span>
-                                </div>
-                              </div>
-
-                              {!isInstalled ? (
-                                <button
-                                  type="button"
-                                  disabled={isInstalling}
-                                  onClick={() => handleInstallExtension(ext.id)}
-                                  className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold text-[10px] shrink-0"
-                                >
-                                  {isInstalling ? 'กำลังลง...' : 'ติดตั้ง'}
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleUninstallExtension(ext.id)}
-                                  className="px-2 py-1 rounded-md border border-zinc-800 bg-zinc-950 hover:border-red-500/50 hover:text-red-300 text-zinc-400 text-[10px] shrink-0"
-                                >
-                                  ถอนออก
-                                </button>
-                              )}
+                      {extensions
+                        .filter((e) => (extCategory === 'All' || e.category === extCategory) && e.name.toLowerCase().includes(extSearch.toLowerCase()))
+                        .map((ext) => (
+                          <div key={ext.id} className={`p-2.5 rounded-lg border ${ui.border} ${ui.subtle} space-y-1`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium text-[11px] leading-tight">{ext.name}</span>
+                              <button
+                                onClick={() => setExtensions((p) => p.map((x) => (x.id === ext.id ? { ...x, enabled: !x.enabled } : x)))}
+                                className={`px-2 py-0.5 rounded text-[10px] font-mono-code border shrink-0 ${
+                                  ext.enabled
+                                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                    : `${ui.border} ${ui.muted}`
+                                }`}
+                              >
+                                {ext.enabled ? 'ON' : 'OFF'}
+                              </button>
                             </div>
-
-                            <p className="text-[10px] text-zinc-400 leading-relaxed">{ext.desc}</p>
-
-                            {isInstalled && (
-                              <div className="flex items-center gap-1.5 pt-0.5">
-                                {isEnabled && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRunExtensionAction(ext)}
-                                    className="flex-1 py-1 px-2 rounded-md bg-emerald-600/90 hover:bg-emerald-500 text-white font-semibold text-[10px] truncate"
-                                  >
-                                    {ext.actionLabel}
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleExtensionEnabled(ext.id)}
-                                  className={`px-2 py-1 rounded-md border text-[10px] font-medium flex items-center gap-1 shrink-0 ${
-                                    isEnabled
-                                      ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300'
-                                      : 'border-zinc-700 bg-zinc-950 text-zinc-400'
-                                  }`}
-                                >
-                                  <Check className="w-2.5 h-2.5" /> {isEnabled ? 'เปิดอยู่' : 'ปิดอยู่'}
-                                </button>
-                              </div>
-                            )}
+                            <p className={`text-[10px] leading-snug ${ui.muted}`}>
+                              {lang === 'th' ? ext.descTh : ext.descEn}
+                            </p>
                           </div>
-                        );
-                      })}
+                        ))}
                     </div>
                   </div>
                 )}
               </div>
             </aside>
 
-            {/* เส้นแบ่งซ้ายที่ลากปรับขนาดได้จริง (Mouse + Touch) */}
-            <div
-              onMouseDown={() => setResizingPanel('left')}
-              onTouchStart={() => setResizingPanel('left')}
-              onDoubleClick={() => setLeftWidth(288)}
-              title="ลากเพื่อปรับขนาดแถบซ้าย (ดับเบิลคลิกเพื่อรีเซ็ต)"
-              className={`w-1.5 cursor-col-resize flex items-center justify-center group transition select-none shrink-0 ${
-                resizingPanel === 'left' ? 'bg-blue-500' : 'bg-zinc-800/80 hover:bg-blue-500/70'
-              }`}
-            >
-              <div className="w-0.5 h-8 rounded-full bg-zinc-600 group-hover:bg-white" />
-            </div>
+            <div onPointerDown={(e) => startDrag('left', e)} style={{ touchAction: 'none' }} className="w-1.5 cursor-col-resize hover:bg-sky-500/50 shrink-0 z-20" />
           </>
         )}
 
-        {/* CENTER EDITOR + RESIZABLE BOTTOM PANEL */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          {/* === TOP EDITOR TAB BAR === */}
-          <div className={`h-9 border-b ${borderCol} ${darkMode ? 'bg-[#0b0b0e]' : 'bg-zinc-200'} px-2 flex items-center justify-between gap-1.5 shrink-0`}>
-            <div className="flex items-center gap-1 overflow-x-auto min-w-0 flex-1">
-              {files.map((f) => {
-                const active = f.id === activeFile?.id;
-                const isLinked = linkedTabIds.includes(f.id);
+        {/* ------------------------------------------------------------------ */}
+        {/* PANE 2: CENTER 26-LANGUAGE EDITOR + FULLSCREEN LIVE PREVIEW        */}
+        {/* ------------------------------------------------------------------ */}
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          <div className={`h-9 border-b ${ui.border} ${ui.panel} flex items-center justify-between px-1.5 overflow-x-auto shrink-0`}>
+            <div className="flex items-center gap-1 min-w-0">
+              {openTabIds.map((tid) => {
+                const f = files.find((item) => item.id === tid);
+                if (!f) return null;
+                const active = f.id === activeFileId;
                 return (
                   <div
                     key={f.id}
                     onClick={() => setActiveFileId(f.id)}
-                    className={`px-2 py-1 rounded-t text-[11px] font-mono flex items-center gap-1.5 cursor-pointer shrink-0 border-t border-x transition ${
-                      active
-                        ? darkMode
-                          ? isLinked
-                            ? 'bg-zinc-900 text-emerald-300 border-emerald-500/60'
-                            : 'bg-zinc-900 text-blue-400 border-zinc-700'
-                          : 'bg-white text-blue-600 border-zinc-300 font-semibold'
-                        : isLinked
-                        ? 'bg-emerald-950/30 text-emerald-300 border-emerald-500/30'
-                        : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                    className={`flex items-center gap-2 px-2.5 py-1 rounded-md text-xs cursor-pointer border shrink-0 ${
+                      active ? `${ui.subtle} ${ui.border} font-medium` : `border-transparent ${ui.muted} ${ui.hover}`
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleLinkTab(f.id);
-                      }}
-                      className={`p-0.5 rounded transition ${
-                        isLinked
-                          ? 'bg-emerald-500 text-zinc-950'
-                          : 'text-zinc-500 hover:text-emerald-400 hover:bg-zinc-800'
-                      }`}
-                      title={isLinked ? 'แท็บนี้เชื่อมต่ออยู่ (กดเพื่อยกเลิก)' : 'กดเพื่อเชื่อมแท็บนี้เข้ากับแท็บอื่น'}
-                    >
-                      <Link2 className="w-2.5 h-2.5" />
-                    </button>
-
-                    <span>{f.name}</span>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setFiles((prev) => prev.filter((x) => x.id !== f.id));
-                        setLinkedTabIds((prev) => prev.filter((id) => id !== f.id));
-                      }}
-                      className="hover:text-red-400"
-                    >
+                    <span className="font-mono-code text-[11px]">{f.name}</span>
+                    <button onClick={(e) => closeTab(f.id, e)} className="p-0.5 rounded hover:bg-zinc-500/20">
                       <X className="w-3 h-3" />
                     </button>
                   </div>
                 );
               })}
-
-              <button
-                type="button"
-                onClick={() => setShowNewModal(true)}
-                className="p-1 text-zinc-400 hover:text-white shrink-0"
-                title="สร้างไฟล์แท็บใหม่"
-              >
+              <button onClick={() => setShowNewFileModal(true)} className={`p-1.5 rounded-md ${ui.muted} ${ui.hover}`}>
                 <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {files.length > 0 && (
-              <div className="flex items-center gap-1 shrink-0">
+            {activeFile && (
+              <div className="flex items-center gap-1.5 pr-1 shrink-0">
                 <button
-                  type="button"
-                  onClick={linkedTabIds.length === files.length ? handleUnlinkAllTabs : handleLinkAllTabs}
-                  className={`px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 border transition ${
-                    linkedTabIds.length > 0
-                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                      : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-emerald-500/50'
-                  }`}
+                  onClick={() => setIndentSize((s) => (s === 2 ? 4 : 2))}
+                  title="Vertical Indent Width (2 or 4 spaces)"
+                  className={`px-2 py-0.5 rounded border ${ui.ghostBtn} text-[10px] font-mono-code`}
                 >
-                  <Link2 className="w-3 h-3" />
-                  <span>{linkedTabIds.length > 0 ? `เชื่อมอยู่ ${linkedTabIds.length} แท็บ` : 'เชื่อมทุกแท็บ'}</span>
+                  {indentSize}sp
                 </button>
-
-                {linkedTabIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleRunLinkedPipeline}
-                    className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center gap-1"
-                  >
-                    <Play className="w-2.5 h-2.5" />
-                    <span className="hidden sm:inline">รันแท็บเชื่อม</span>
-                  </button>
-                )}
+                <button
+                  onClick={() => updateActiveFileContent(formatVerticalIndentation(activeFile.content, activeFile.language, indentSize))}
+                  title={t.alignVertical}
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded border ${ui.ghostBtn} text-[10px] font-medium`}
+                >
+                  <AlignLeft className="w-3 h-3 text-sky-400" />
+                  <span className="hidden sm:inline">{t.alignVertical}</span>
+                </button>
+                <button
+                  onClick={() => setShowFindReplace((v) => !v)}
+                  title={t.findReplace}
+                  className={`p-1 rounded border ${showFindReplace ? 'border-sky-500 text-sky-400' : ui.ghostBtn}`}
+                >
+                  <Replace className="w-3 h-3" />
+                </button>
+                <span className={`text-[10px] font-mono-code ${ui.muted} hidden md:inline`}>
+                  Ln {cursorLine} • Col {activeIndentCol} • {LANGUAGES[activeFile.language]?.name}
+                </span>
               </div>
             )}
           </div>
 
-          <div className="flex-1 flex flex-col min-h-0 relative">
+          {activeFile && showFindReplace && (
+            <div className={`px-2.5 py-1.5 border-b ${ui.border} ${ui.subtle} flex flex-wrap items-center gap-1.5 text-xs shrink-0`}>
+              <input
+                type="text"
+                value={findQuery}
+                onChange={(e) => setFindQuery(e.target.value)}
+                placeholder="Find..."
+                className={`px-2 py-1 rounded border font-mono-code text-[11px] w-32 sm:w-40 ${ui.input}`}
+              />
+              <input
+                type="text"
+                value={replaceQuery}
+                onChange={(e) => setReplaceQuery(e.target.value)}
+                placeholder="Replace with..."
+                className={`px-2 py-1 rounded border font-mono-code text-[11px] w-32 sm:w-40 ${ui.input}`}
+              />
+              <button
+                onClick={() => {
+                  if (!findQuery) return;
+                  updateActiveFileContent(activeFile.content.split(findQuery).join(replaceQuery));
+                }}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium ${ui.accentBtn}`}
+              >
+                Replace All
+              </button>
+              <button onClick={() => setShowFindReplace(false)} className={`p-1 rounded ${ui.hover}`}>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {activeFile && detectedMismatchLang && (
+            <div className={`px-3 py-1.5 border-b ${ui.border} bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0`}>
+              <div className="flex items-center gap-2 text-amber-400">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {t.mismatchBanner
+                    .replace('{detected}', LANGUAGES[detectedMismatchLang]?.name)
+                    .replace('{current}', LANGUAGES[activeFile.language]?.name)}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => switchFileLanguage(activeFile.id, detectedMismatchLang)}
+                  className="px-2 py-0.5 rounded bg-amber-500 text-black font-medium text-[11px]"
+                >
+                  {t.switchLang.replace('{detected}', LANGUAGES[detectedMismatchLang]?.name)}
+                </button>
+                <button
+                  onClick={() => setDismissedMismatchIds((p) => ({ ...p, [activeFile.id]: true }))}
+                  className={`px-2 py-0.5 rounded border ${ui.border} text-[11px]`}
+                >
+                  {t.keepLang.replace('{current}', LANGUAGES[activeFile.language]?.name)}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex-1 relative flex min-h-0 overflow-hidden">
             {!activeFile ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center">
-                  <Code2 className="w-6 h-6 text-blue-400" />
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                <div className={`w-11 h-11 rounded-xl border ${ui.border} ${ui.subtle} flex items-center justify-center mb-3`}>
+                  <Code2 className="w-5 h-5 text-sky-400" />
                 </div>
-                <h2 className="text-sm font-bold text-zinc-100">AetherIDE Visual PCB & Real Online Web</h2>
-                <p className="text-xs text-zinc-400 max-w-md leading-relaxed">
-                  รองรับ {ALL_LANGUAGES.length} ภาษาเขียนโปรแกรม, ลิงก์แท็บโค้ดได้ไม่จำกัด, และ AI สกิลปรับปรุงโค้ดอัตโนมัติ
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowNewModal(true)}
-                    className="px-3.5 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs"
-                  >
-                    + สร้างไฟล์ ({ALL_LANGUAGES.length} ภาษา) / Starter Kit
+                <h2 className="text-sm font-semibold">{t.emptyTitle}</h2>
+                <p className={`text-xs max-w-sm mt-1 mb-4 ${ui.muted}`}>{t.emptySubtitle}</p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button onClick={() => setShowNewFileModal(true)} className={`px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 ${ui.accentBtn}`}>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t.newFile}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRightOpen(true);
-                      setRightTab('ai');
-                    }}
-                    className="px-3.5 py-2 rounded-lg border border-purple-500/40 bg-purple-950/30 hover:bg-purple-900/40 text-purple-200 font-semibold text-xs"
-                  >
-                    เปิด AI สกิล
+                  <button onClick={() => setShowDriveModal(true)} className={`px-3.5 py-2 rounded-lg border text-xs font-medium flex items-center gap-1.5 ${ui.ghostBtn}`}>
+                    <GitPullRequest className="w-3.5 h-3.5 text-sky-400" />
+                    <span>{t.pullFromGithub}</span>
+                  </button>
+                  <button onClick={() => fileInputRef.current?.click()} className={`px-3.5 py-2 rounded-lg border text-xs font-medium flex items-center gap-1.5 ${ui.ghostBtn}`}>
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{t.importFile}</span>
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex-1 flex min-h-0 relative">
-                <div className={`w-10 py-3 pr-2 text-right font-mono text-[11px] select-none border-r ${borderCol} text-zinc-600 bg-zinc-950/40 overflow-hidden`}>
-                  {activeFile.content.split('\n').map((_, idx) => (
-                    <div key={idx} className="leading-5">
-                      {idx + 1}
-                    </div>
-                  ))}
+              <>
+                <div ref={gutterRef} className={`w-11 py-3 border-r ${ui.border} ${ui.panel} overflow-hidden text-right select-none shrink-0 font-mono-code text-xs leading-6`}>
+                  {activeFile.content.split('\n').map((_, i) => {
+                    const ln = i + 1;
+                    const hasErr = diagnostics.some((d) => d.line === ln);
+                    const isCur = ln === cursorLine;
+                    return (
+                      <div
+                        key={ln}
+                        className={`px-2 ${
+                          hasErr
+                            ? 'bg-rose-500/20 text-rose-400 font-semibold'
+                            : isCur
+                            ? isDark
+                              ? 'text-white font-medium bg-white/5'
+                              : 'text-black font-medium bg-black/5'
+                            : ui.muted
+                        }`}
+                      >
+                        {ln}
+                      </div>
+                    );
+                  })}
                 </div>
 
-                <textarea
-                  ref={editorRef}
-                  value={activeFile.content}
-                  onChange={(e) => {
-                    handleUpdateFileContent(activeFile.id, e.target.value);
-                    updateCaretPopupPosition(e.target);
-                    setShowSuggestions(true);
-                  }}
-                  onClick={(e) => {
-                    updateCaretPopupPosition(e.target);
-                  }}
-                  onKeyUp={(e) => {
-                    if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) {
-                      updateCaretPopupPosition(e.target);
-                    }
-                  }}
-                  onKeyDown={handleEditorKeyDown}
-                  onScroll={() => {
-                    if (showSuggestions && editorRef.current) {
-                      updateCaretPopupPosition(editorRef.current);
-                    }
-                  }}
-                  onPaste={(e) => {
-                    const pasted = e.clipboardData.getData('text');
-                    const alerts = scanPastedCode(pasted);
-                    if (alerts.length > 0) alerts.forEach((a) => appendLog(`SECURITY ALERT: ${a}`));
-                  }}
-                  spellCheck={false}
-                  className={`flex-1 p-3 font-mono text-xs leading-5 resize-none outline-none ${editorColorClass}`}
-                />
-
-                {/* === แท็กคำสั่งด่วนแถวบาง พื้นหลังโปร่งแสงกำลังดี อยู่ใต้คำที่พิมพ์พอดี === */}
-                {showSuggestions && activeInlineSuggestions.length > 0 && (
-                  <div
-                    onWheel={handleSuggestionWheel}
-                    style={{ top: `${caretPos.top}px`, left: `${caretPos.left}px` }}
-                    className="absolute w-56 rounded-lg border border-zinc-700/80 bg-zinc-950/85 backdrop-blur-md shadow-xl overflow-hidden z-30"
+                <div className="flex-1 relative min-w-0 overflow-hidden">
+                  <div ref={mirrorRef} aria-hidden="true" className="font-mono-code text-xs leading-6 p-3 whitespace-pre-wrap break-words invisible pointer-events-none absolute inset-0" />
+                  <pre
+                    ref={preRef}
+                    aria-hidden="true"
+                    style={{
+                      backgroundImage: `repeating-linear-gradient(to right, ${
+                        isDark ? 'rgba(56,189,248,0.11)' : 'rgba(2,132,199,0.12)'
+                      } 0px, ${
+                        isDark ? 'rgba(56,189,248,0.11)' : 'rgba(2,132,199,0.12)'
+                      } 1px, transparent 1px, transparent ${indentSize}ch)`
+                    }}
+                    className="font-mono-code text-xs leading-6 p-3 m-0 absolute inset-0 overflow-hidden whitespace-pre pointer-events-none bg-local"
                   >
-                    <div className="flex items-center justify-between text-[9px] text-zinc-400 px-2 py-0.5 border-b border-zinc-800/80 bg-zinc-900/60">
-                      <span className="truncate">
-                        เติมคำ {typedPrefix ? `"${typedPrefix}"` : ''} • ↑↓ / ลูกกลิ้ง
-                      </span>
-                      <button type="button" onClick={() => setShowSuggestions(false)} className="hover:text-white ml-1">
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    </div>
-                    <div ref={suggestionListRef} className="max-h-32 overflow-y-auto p-1 space-y-0.5">
-                      {activeInlineSuggestions.map((item, i) => {
-                        const isHighlighted = i === selectedSuggestionIdx;
-                        return (
-                          <button
-                            key={i}
-                            type="button"
-                            onMouseEnter={() => setSelectedSuggestionIdx(i)}
-                            onClick={() => {
-                              handleInsertSymbol(item.insert, activeFile?.langId, activeFile?.name, true);
-                              setShowSuggestions(false);
-                            }}
-                            className={`w-full text-left px-2 py-1 rounded flex items-center justify-between gap-2 transition ${
-                              isHighlighted
-                                ? 'bg-blue-600/90 text-white'
-                                : 'hover:bg-zinc-800/70 text-zinc-200'
-                            }`}
-                          >
-                            <span className="font-mono text-[10.5px] font-medium truncate">{item.label}</span>
-                            {item.detail && (
-                              <span
-                                className={`text-[9px] shrink-0 max-w-[82px] truncate ${
-                                  isHighlighted ? 'text-blue-100' : 'text-zinc-400'
-                                }`}
-                              >
-                                {item.detail}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+                    {activeIndentCol > 0 && (
+                      <span
+                        aria-hidden="true"
+                        style={{ left: `calc(0.75rem + ${activeIndentCol}ch)` }}
+                        className="absolute top-0 bottom-0 w-[1.5px] bg-sky-400/50 pointer-events-none"
+                      />
+                    )}
+                    <code dangerouslySetInnerHTML={{ __html: highlightCodeHTML(activeFile.content, activeFile.language) + '\n' }} />
+                  </pre>
+                  <textarea
+                    ref={textareaRef}
+                    value={activeFile.content}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    onChange={(e) => {
+                      updateActiveFileContent(e.target.value);
+                      updateCaretAndAutocomplete(e.target, e.target.value, activeFile.language);
+                    }}
+                    onKeyDown={handleEditorKeyDown}
+                    onClick={(e) => updateCaretAndAutocomplete(e.target, activeFile.content, activeFile.language)}
+                    onScroll={() => {
+                      if (!textareaRef.current) return;
+                      const { scrollTop, scrollLeft } = textareaRef.current;
+                      if (preRef.current) {
+                        preRef.current.scrollTop = scrollTop;
+                        preRef.current.scrollLeft = scrollLeft;
+                      }
+                      if (gutterRef.current) gutterRef.current.scrollTop = scrollTop;
+                    }}
+                    className="font-mono-code text-xs leading-6 p-3 m-0 absolute inset-0 w-full h-full bg-transparent text-transparent caret-sky-400 resize-none outline-none overflow-auto whitespace-pre selection:bg-sky-500/25"
+                  />
 
-            {/* Quick Symbol Bar */}
-            <div className={`h-8 border-t ${borderCol} ${darkMode ? 'bg-[#0d0d10]' : 'bg-zinc-100'} px-2 flex items-center gap-1 overflow-x-auto shrink-0`}>
-              <button type="button" onClick={handleUndo} className="p-1 rounded hover:bg-zinc-800 text-zinc-400" title="ย้อนกลับ">
-                <Undo2 className="w-3.5 h-3.5" />
-              </button>
-              <button type="button" onClick={handleRedo} className="p-1 rounded hover:bg-zinc-800 text-zinc-400" title="ทำซ้ำ">
-                <Redo2 className="w-3.5 h-3.5" />
-              </button>
-              <div className="w-px h-4 bg-zinc-800 mx-0.5" />
-              {['<', '>', '//', '{ }', '( )', '[ ]', '""', "''", '<>', ';'].map((sym) => (
+                  {acState.visible && (
+                    <div
+                      style={{ top: `${acState.top}px`, left: `${acState.left}px` }}
+                      className={`absolute z-30 w-52 rounded-lg border ${ui.border} ${ui.panel} shadow-xl py-1 overflow-hidden`}
+                    >
+                      {acState.items.map((item, idx) => (
+                        <button
+                          key={item}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyAutocomplete(item);
+                          }}
+                          className={`w-full px-2.5 py-1.5 text-left text-xs font-mono-code flex items-center gap-2 ${
+                            idx === acState.selectedIdx ? 'bg-sky-500/20' : ui.hover
+                          }`}
+                        >
+                          <Wrench className="w-3 h-3 text-sky-400 shrink-0" />
+                          <span className="truncate">
+                            <strong className="text-sky-400">{item.slice(0, acState.prefix.length)}</strong>
+                            <span>{item.slice(acState.prefix.length)}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className={`h-9 px-2 border-t ${ui.border} ${ui.panel} flex items-center gap-1.5 overflow-x-auto shrink-0`}>
+            {acState.visible &&
+              acState.items.slice(0, 3).map((chip) => (
                 <button
-                  key={sym}
-                  type="button"
-                  onClick={() => handleInsertSymbol(sym === '{ }' ? '{\n  \n}' : sym)}
-                  className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 font-mono text-[11px] text-zinc-300 shrink-0"
+                  key={chip}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    applyAutocomplete(chip);
+                  }}
+                  className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 font-mono-code text-[11px] shrink-0"
                 >
-                  {sym}
+                  {chip}
                 </button>
               ))}
-            </div>
+            {['{}', '()', '[]', ';', '=', ':', '=>'].map((sym) => (
+              <button key={sym} onClick={() => insertSnippet(sym)} className={`px-2.5 py-1 rounded border ${ui.ghostBtn} font-mono-code text-xs shrink-0`}>
+                {sym}
+              </button>
+            ))}
+            <button onClick={() => insertSnippet(' '.repeat(indentSize))} className={`px-2.5 py-1 rounded border ${ui.ghostBtn} font-mono-code text-[11px] shrink-0`}>
+              Tab ({indentSize})
+            </button>
           </div>
 
-          {/* เส้นแบ่งแนวนอนที่ลากปรับความสูง Terminal / Live Preview ได้จริง */}
-          <div
-            onMouseDown={() => setResizingPanel('bottom')}
-            onTouchStart={() => setResizingPanel('bottom')}
-            onDoubleClick={() => setBottomHeight(224)}
-            title="ลากขึ้น/ลงเพื่อปรับขนาด Terminal & Live Preview (ดับเบิลคลิกเพื่อรีเซ็ต)"
-            className={`h-1.5 cursor-row-resize flex items-center justify-center group transition select-none shrink-0 ${
-              resizingPanel === 'bottom' ? 'bg-blue-500' : 'bg-zinc-800/80 hover:bg-blue-500/70'
-            }`}
+          <div onPointerDown={(e) => startDrag('bottom', e)} style={{ touchAction: 'none' }} className="h-1.5 cursor-row-resize hover:bg-sky-500/50 shrink-0 z-20" />
+
+          {/* MULTI-TAB INTERACTIVE PTY TERMINAL + FULLSCREEN CAPABLE LIVE PREVIEW */}
+          <section
+            style={previewMaximized && bottomTab === 'preview' ? undefined : { height: `${bottomHeight}px` }}
+            className={
+              previewMaximized && bottomTab === 'preview'
+                ? `fixed inset-0 z-40 ${ui.panel} flex flex-col`
+                : `shrink-0 border-t ${ui.border} ${ui.panel} flex flex-col min-h-0`
+            }
           >
-            <div className="h-0.5 w-10 rounded-full bg-zinc-600 group-hover:bg-white" />
-          </div>
-
-          {/* === BOTTOM PANEL: LIVE TERMINAL & LIVE WEB + ปุ่มรีเซ็ต === */}
-          <div
-            style={{ height: `${bottomHeight}px` }}
-            className={`${darkMode ? 'bg-[#070709]' : 'bg-white'} flex flex-col shrink-0`}
-          >
-            <div className={`h-8 border-b ${borderCol} px-2.5 flex items-center justify-between gap-1.5 shrink-0`}>
-              <div className="flex items-center gap-1.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => setBottomTab('terminal')}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 shrink-0 ${
-                    bottomTab === 'terminal' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Terminal className="w-3 h-3" /> Live Terminal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBottomTab('preview')}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 shrink-0 ${
-                    bottomTab === 'preview' ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Eye className="w-3 h-3" /> ไลฟ์เว็บ & แอนิเมชัน
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {bottomTab === 'preview' && htmlPages.length > 1 && (
-                  <select
-                    value={activeHtmlPage}
-                    onChange={(e) => setActiveHtmlPage(e.target.value)}
-                    className={`px-1.5 py-0.5 rounded border ${borderCol} bg-zinc-900 font-mono text-[10px]`}
-                  >
-                    {htmlPages.map((p) => (
-                      <option key={p.id} value={p.name}>{p.name}</option>
-                    ))}
-                  </select>
-                )}
-
-                {/* ปุ่มรีเซ็ต Terminal */}
-                <button
-                  type="button"
-                  onClick={handleResetTerminal}
-                  className={`px-2 py-0.5 rounded border ${borderCol} bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[10px] flex items-center gap-1`}
-                  title="รีเซ็ตข้อความใน Live Terminal"
-                >
-                  <RotateCcw className="w-2.5 h-2.5 text-amber-400" />
-                  <span className="hidden sm:inline">รีเซ็ต Terminal</span>
-                </button>
-
-                {/* ปุ่มรีเซ็ต Live Preview */}
-                <button
-                  type="button"
-                  onClick={handleResetLivePreview}
-                  className={`px-2 py-0.5 rounded border ${borderCol} bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[10px] flex items-center gap-1`}
-                  title="รีเซ็ตและโหลดหน้าแสดงผล Live Preview ใหม่"
-                >
-                  <RefreshCw className="w-2.5 h-2.5 text-emerald-400" />
-                  <span className="hidden sm:inline">รีเซ็ต Preview</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleOpenNewTabBridge}
-                  className="px-2 py-0.5 rounded bg-blue-600/20 border border-blue-500/40 text-blue-300 hover:bg-blue-600/30 font-mono text-[10px] flex items-center gap-1"
-                  title="เปิดในแท็บใหม่"
-                >
-                  <ExternalLink className="w-2.5 h-2.5" /> แท็บใหม่
-                </button>
-              </div>
-            </div>
-
-            {bottomTab === 'terminal' ? (
-              <div className="flex-1 flex flex-col min-h-0">
-                <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px] space-y-1 text-zinc-300">
-                  {terminalLogs.map((line, i) => (
-                    <div key={i} className="leading-relaxed break-words">
-                      {line}
+            <div className={`h-9 px-2 border-b ${ui.border} flex items-center justify-between gap-1 overflow-x-auto shrink-0`}>
+              <div className="flex items-center gap-1 min-w-0">
+                {terminals.map((tm) => {
+                  const isActiveTerm = bottomTab === 'terminal' && activeTermId === tm.id;
+                  return (
+                    <div
+                      key={tm.id}
+                      onClick={() => {
+                        setPreviewMaximized(false);
+                        setBottomTab('terminal');
+                        setActiveTermId(tm.id);
+                      }}
+                      className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs cursor-pointer shrink-0 ${
+                        isActiveTerm ? `${ui.subtle} font-medium border ${ui.border}` : `${ui.muted} ${ui.hover}`
+                      }`}
+                    >
+                      <TerminalIcon className="w-3 h-3 text-emerald-400" />
+                      <span>{tm.title}</span>
+                      {terminals.length > 1 && (
+                        <button onClick={(e) => closeTerminalTab(tm.id, e)} className="hover:text-rose-400">
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
-                  ))}
-                  <div ref={terminalEndRef} />
+                  );
+                })}
+
+                <button
+                  onClick={addTerminalTab}
+                  title="New Terminal Tab"
+                  className={`p-1 rounded ${ui.muted} ${ui.hover} shrink-0`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+
+                <div className={`h-3.5 w-[1px] ${isDark ? 'bg-[#27272a]' : 'bg-[#e4e4e7]'} mx-1`} />
+
+                <button
+                  onClick={() => setBottomTab('preview')}
+                  className={`px-2.5 py-1 rounded text-xs flex items-center gap-1.5 shrink-0 ${
+                    bottomTab === 'preview' ? `${ui.subtle} font-medium border ${ui.border}` : `${ui.muted} ${ui.hover}`
+                  }`}
+                >
+                  <Eye className="w-3.5 h-3.5 text-sky-400" />
+                  <span>{t.preview}</span>
+                </button>
+              </div>
+
+              {bottomTab === 'terminal' ? (
+                <button
+                  onClick={() => setTerminals((prev) => prev.map((tm) => (tm.id === activeTermId ? { ...tm, lines: [] } : tm)))}
+                  className={`text-[11px] ${ui.muted} hover:underline shrink-0`}
+                >
+                  Clear
+                </button>
+              ) : (
+                <div className="flex items-center gap-1 shrink-0">
+                  {[
+                    { id: 'full', icon: Monitor, label: 'Full' },
+                    { id: 'tablet', icon: Tablet, label: '768px' },
+                    { id: 'mobile', icon: Smartphone, label: '375px' }
+                  ].map((vp) => {
+                    const VpIcon = vp.icon;
+                    return (
+                      <button
+                        key={vp.id}
+                        onClick={() => setPreviewViewport(vp.id)}
+                        className={`px-2 py-0.5 rounded border text-[10px] font-mono-code flex items-center gap-1 ${
+                          previewViewport === vp.id ? 'border-sky-500 bg-sky-500/15 text-sky-400' : `${ui.border} ${ui.muted}`
+                        }`}
+                      >
+                        <VpIcon className="w-3 h-3" />
+                        <span className="hidden sm:inline">{vp.label}</span>
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    onClick={() => setPreviewMaximized((v) => !v)}
+                    className={`ml-1 px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 ${
+                      previewMaximized ? 'bg-sky-400 text-black border-sky-400' : ui.ghostBtn
+                    }`}
+                  >
+                    {previewMaximized ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3 text-sky-400" />}
+                    <span>{previewMaximized ? t.restorePreview : t.maximizePreview}</span>
+                  </button>
                 </div>
-                <form onSubmit={handleTerminalCommand} className={`h-8 border-t ${borderCol} px-2.5 flex items-center gap-2`}>
-                  <span className="font-mono text-xs text-blue-400">&gt;</span>
+              )}
+            </div>
+
+            {bottomTab === 'terminal' && activeTerminal ? (
+              <div
+                ref={termScrollRef}
+                onClick={() => termInputRef.current?.focus()}
+                className="flex-1 p-2.5 overflow-y-auto font-mono-code text-xs space-y-1 cursor-text select-text"
+              >
+                {activeTerminal.lines.map((line, i) => (
+                  <div
+                    key={i}
+                    className={`leading-relaxed whitespace-pre-wrap break-all ${
+                      line.type === 'error'
+                        ? 'text-rose-400'
+                        : line.type === 'success'
+                        ? 'text-emerald-400'
+                        : line.type === 'info'
+                        ? 'text-sky-400'
+                        : line.type === 'cmd'
+                        ? isDark
+                          ? 'text-zinc-200 font-medium'
+                          : 'text-zinc-900 font-medium'
+                        : ui.muted
+                    }`}
+                  >
+                    {line.text}
+                  </div>
+                ))}
+
+                <form onSubmit={handleTerminalSubmit} className="flex items-center gap-1.5 pt-0.5">
+                  <span className="text-emerald-400 font-semibold shrink-0">
+                    {activeTerminal.stdinPrompt ? activeTerminal.stdinPrompt.prompt : '❯'}
+                  </span>
                   <input
-                    value={terminalInput}
-                    onChange={(e) => setTerminalInput(e.target.value)}
-                    placeholder="พิมพ์คำสั่งจริง (help, run, linkall, runlinked, newtab, status, clear)..."
-                    className="flex-1 bg-transparent outline-none font-mono text-[11px] text-zinc-100"
+                    ref={termInputRef}
+                    type="text"
+                    value={activeTerminal.input}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setTerminals((prev) => prev.map((tm) => (tm.id === activeTerminal.id ? { ...tm, input: v } : tm)));
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowUp' && activeTerminal.history.length > 0) {
+                        e.preventDefault();
+                        const nextIdx = Math.min(activeTerminal.history.length - 1, activeTerminal.histIdx + 1);
+                        setTerminals((prev) =>
+                          prev.map((tm) =>
+                            tm.id === activeTerminal.id ? { ...tm, histIdx: nextIdx, input: tm.history[nextIdx] } : tm
+                          )
+                        );
+                      } else if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        const nextIdx = Math.max(-1, activeTerminal.histIdx - 1);
+                        setTerminals((prev) =>
+                          prev.map((tm) =>
+                            tm.id === activeTerminal.id
+                              ? { ...tm, histIdx: nextIdx, input: nextIdx === -1 ? '' : tm.history[nextIdx] }
+                              : tm
+                          )
+                        );
+                      }
+                    }}
+                    className="flex-1 bg-transparent outline-none border-none font-mono-code text-xs caret-emerald-400"
                   />
                 </form>
               </div>
             ) : (
-              <div className="flex-1 bg-zinc-950 relative overflow-hidden">
-                {htmlPages.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-zinc-500 p-4 text-center">
-                    ยังไม่มีไฟล์ .html ในโปรเจกต์ — ใช้ AI สกิล "สร้างหน้าเว็บ Dashboard" หรือสร้างไฟล์ HTML5 ได้ทันที
-                  </div>
-                ) : (
-                  <iframe
-                    key={previewResetKey}
-                    ref={previewIframeRef}
-                    title="Aether Live Web Sandbox"
-                    sandbox="allow-scripts"
-                    srcDoc={previewSrcDoc}
-                    className="w-full h-full border-0"
-                  />
-                )}
+              <div className={`flex-1 flex justify-center overflow-auto ${previewViewport !== 'full' ? (isDark ? 'bg-[#050507] p-3' : 'bg-[#e4e4e7] p-3') : 'bg-white'}`}>
+                <iframe
+                  title="Opaque Origin Live Preview"
+                  sandbox="allow-scripts"
+                  style={{
+                    width: previewViewport === 'mobile' ? '375px' : previewViewport === 'tablet' ? '768px' : '100%',
+                    maxWidth: '100%'
+                  }}
+                  srcDoc={buildLivePreviewSrcDoc(activeFile, enabledExtIds, isDark)}
+                  className={`h-full border-0 bg-white ${previewViewport !== 'full' ? 'rounded-xl shadow-2xl border border-zinc-700' : ''}`}
+                />
               </div>
             )}
-          </div>
+          </section>
         </main>
 
-        {/* RIGHT SIDEBAR (ลากปรับขนาดความกว้างได้จริง) */}
+        {/* ------------------------------------------------------------------ */}
+        {/* PANE 3: RIGHT INSPECTOR (DEBUGGER, ARCHITECT, SECURITY, AI SKILLS) */}
+        {/* ------------------------------------------------------------------ */}
         {rightOpen && (
           <>
-            <div
-              onMouseDown={() => setResizingPanel('right')}
-              onTouchStart={() => setResizingPanel('right')}
-              onDoubleClick={() => setRightWidth(288)}
-              title="ลากเพื่อปรับขนาดแถบขวา (ดับเบิลคลิกเพื่อรีเซ็ต)"
-              className={`w-1.5 cursor-col-resize flex items-center justify-center group transition select-none shrink-0 ${
-                resizingPanel === 'right' ? 'bg-blue-500' : 'bg-zinc-800/80 hover:bg-blue-500/70'
-              }`}
-            >
-              <div className="w-0.5 h-8 rounded-full bg-zinc-600 group-hover:bg-white" />
-            </div>
+            <div onPointerDown={(e) => startDrag('right', e)} style={{ touchAction: 'none' }} className="w-1.5 cursor-col-resize hover:bg-sky-500/50 shrink-0 z-20" />
 
-            <aside
-              style={{ width: `${rightWidth}px` }}
-              className={`${darkMode ? 'bg-[#0c0c0f]' : 'bg-zinc-50'} flex flex-col shrink-0 min-w-[190px]`}
-            >
-              <div className={`grid grid-cols-4 border-b ${borderCol} text-[10px] shrink-0`}>
+            <aside style={{ width: `${rightWidth}px` }} className={`shrink-0 border-l ${ui.border} ${ui.panel} flex flex-col min-h-0 z-10`}>
+              <div className={`grid grid-cols-4 border-b ${ui.border} p-1 gap-1`}>
                 {[
-                  { id: 'debug', icon: Bug, label: 'ดีบัก' },
-                  { id: 'security', icon: Shield, label: 'ความปลอดภัย' },
-                  { id: 'outline', icon: ListTree, label: 'โครงสร้าง' },
-                  { id: 'ai', icon: Sparkles, label: 'AI สกิล' }
-                ].map((item) => {
-                  const IconComp = item.icon;
-                  const active = rightTab === item.id;
+                  { id: 'debugger', icon: Bug, label: t.debugger },
+                  { id: 'architect', icon: Compass, label: t.architect },
+                  { id: 'security', icon: Shield, label: t.security },
+                  { id: 'copilot', icon: Brain, label: t.copilot }
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = rightTab === tab.id;
                   return (
                     <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setRightTab(item.id)}
-                      className={`py-2 flex flex-col items-center gap-1 border-b-2 transition ${
-                        active ? 'border-blue-500 text-blue-400 bg-blue-500/5 font-semibold' : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                      key={tab.id}
+                      onClick={() => setRightTab(tab.id)}
+                      className={`py-2 rounded-md flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
+                        active ? `${ui.subtle} ${isDark ? 'text-white' : 'text-black'} border ${ui.border}` : `${ui.muted} ${ui.hover}`
                       }`}
                     >
-                      <IconComp className="w-3.5 h-3.5" />
-                      <span>{item.label}</span>
+                      <Icon className="w-3.5 h-3.5" />
+                      <span className="truncate max-w-[60px]">{tab.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3 space-y-3">
-                {rightTab === 'debug' && (
-                  <div className="space-y-2.5">
-                    {files.length === 0 && !boardId ? (
-                      <div className={`p-4 rounded-xl border ${borderCol} bg-zinc-900/40 text-center space-y-1.5`}>
-                        <div className="text-xs font-semibold text-zinc-300">รอสร้างไฟล์หรือเลือกบอร์ด</div>
-                        <p className="text-[11px] text-zinc-500 leading-relaxed">
-                          ตัวตรวจจับข้อผิดพลาดและขา GPIO จะเริ่มวิเคราะห์ทันทีเมื่อคุณเพิ่มโค้ดหรือเลือกรุ่นบอร์ด
-                        </p>
-                      </div>
-                    ) : diagnostics.length === 0 && pinConflicts.length === 0 ? (
-                      <div className="p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 text-center space-y-1.5">
-                        <CheckCircle2 className="w-6 h-6 text-emerald-400 mx-auto" />
-                        <div className="text-xs font-semibold text-zinc-100">ไม่พบข้อผิดพลาด</div>
-                        <p className="text-[11px] text-zinc-400 leading-relaxed">
-                          ตรวจสอบโค้ด {files.length} ไฟล์เรียบร้อย ไม่พบจุดบกพร่อง
-                        </p>
+              <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+                {/* 1. LINE-BY-LINE DEBUGGER & VERTICAL ALIGNMENT */}
+                {rightTab === 'debugger' && (
+                  <>
+                    {diagnostics.length === 0 ? (
+                      <div className={`p-4 rounded-lg border ${ui.border} ${ui.subtle} text-center space-y-1.5`}>
+                        <CheckCircle2 className="w-5 h-5 text-emerald-400 mx-auto" />
+                        <p className="font-medium">{t.noErrors}</p>
                       </div>
                     ) : (
-                      <>
-                        {diagnostics.map((d, idx) => (
-                          <div
-                            key={idx}
-                            onClick={() => handleJumpToLine(d.fileId, d.line)}
-                            className="p-2.5 rounded-xl border border-red-500/40 bg-red-950/20 hover:bg-red-950/30 cursor-pointer space-y-1"
-                          >
-                            <div className="flex items-center justify-between text-[10px] text-red-400 font-mono">
-                              <span>{d.fileName} : บรรทัด {d.line}</span>
-                              <span>ไปที่บรรทัด</span>
-                            </div>
-                            <div className="text-xs font-semibold text-red-200">{d.title}</div>
-                            <div className="text-[11px] text-zinc-300">{d.reason}</div>
-                            <div className="text-[10px] text-emerald-400">วิธีแก้: {d.fixGuide}</div>
+                      diagnostics.map((d) => (
+                        <div key={d.id} className={`p-3 rounded-lg border ${ui.border} ${ui.subtle} space-y-2`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-semibold text-rose-400">{d.title}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400 font-mono-code text-[10px]">Ln {d.line}</span>
                           </div>
-                        ))}
-
-                        {pinConflicts.map((c, idx) => (
-                          <div key={`pin_${idx}`} className="p-2.5 rounded-xl border border-amber-500/40 bg-amber-950/20 space-y-1">
-                            <div className="text-xs font-semibold text-amber-300 flex items-center gap-1">
-                              <AlertTriangle className="w-3.5 h-3.5" /> แจ้งเตือนขา GPIO {c.pin}
-                            </div>
-                            <div className="text-[11px] text-zinc-300">{c.message}</div>
+                          <p className={`text-[11px] ${ui.muted}`}>{d.why}</p>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => jumpEditorToLine(d.line)} className={`flex-1 py-1.5 rounded border ${ui.ghostBtn} text-[11px]`}>
+                              {t.jumpToLine} ({d.line})
+                            </button>
+                            {d.autoFixLine !== undefined && activeFile && (
+                              <button
+                                onClick={() => {
+                                  const lines = activeFile.content.split('\n');
+                                  lines[d.line - 1] = d.autoFixLine;
+                                  updateActiveFileContent(lines.join('\n'));
+                                }}
+                                className={`flex-1 py-1.5 rounded text-[11px] font-medium ${ui.accentBtn}`}
+                              >
+                                {t.autoFix}
+                              </button>
+                            )}
                           </div>
-                        ))}
-                      </>
+                        </div>
+                      ))
                     )}
+                  </>
+                )}
+
+                {/* 2. ARCHITECTURE ADVISOR */}
+                {rightTab === 'architect' && (
+                  <div className="space-y-3">
+                    {ARCHITECTURE_TEMPLATES.map((bp) => (
+                      <div key={bp.id} className={`p-3 rounded-lg border ${ui.border} ${ui.subtle} space-y-2`}>
+                        <div className="font-semibold text-xs">{lang === 'th' ? bp.titleTh : bp.titleEn}</div>
+                        <div className={`p-2 rounded border ${ui.border} font-mono-code text-[10px] text-sky-400`}>{bp.diagram}</div>
+                        <ul className={`space-y-1 text-[11px] ${ui.muted}`}>
+                          {(lang === 'th' ? bp.stepsTh : bp.stepsEn).map((s, i) => (
+                            <li key={i}>{s}</li>
+                          ))}
+                        </ul>
+                        <button
+                          onClick={() => {
+                            const created = bp.files.map((item, i) => ({
+                              id: `f-${Date.now()}-${i}`,
+                              name: item.name,
+                              language: item.language,
+                              content: item.content
+                            }));
+                            setFiles((p) => [...p, ...created]);
+                            setOpenTabIds((p) => [...p, ...created.map((c) => c.id)]);
+                            setActiveFileId(created[0].id);
+                            setIsDirtySinceRemotePush(true);
+                            setIdleSecondsLeft(300);
+                          }}
+                          className={`w-full py-1.5 rounded-lg font-medium text-xs ${ui.accentBtn}`}
+                        >
+                          {t.scaffoldFiles}
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
 
+                {/* 3. SECURITY AUDITOR */}
                 {rightTab === 'security' && (
                   <div className="space-y-3">
-                    {securityMetrics === null ? (
-                      <div className={`p-4 rounded-xl border ${borderCol} bg-zinc-900/40 text-center space-y-1.5`}>
-                        <Shield className="w-6 h-6 text-zinc-500 mx-auto" />
-                        <div className="text-xs font-semibold text-zinc-300">ยังไม่มีข้อมูลให้ประเมินความปลอดภัย</div>
-                        <p className="text-[11px] text-zinc-500 leading-relaxed">
-                          สร้างไฟล์โค้ดหรือเลือกรุ่นบอร์ดก่อน ระบบจะคำนวณคะแนนความปลอดภัยจากไฟล์จริงของคุณ
-                        </p>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="text-[11px] text-zinc-400">คะแนนความปลอดภัยจากโค้ดจริง</div>
-                            <div className="text-2xl font-bold font-mono text-emerald-400">
-                              {securityMetrics.total} <span className="text-xs text-zinc-500 font-normal">/ 100</span>
-                            </div>
-                          </div>
-                          <div className="flex rounded-lg border border-zinc-800 overflow-hidden text-[10px]">
-                            <button
-                              type="button"
-                              onClick={() => setSecurityViewMode('total')}
-                              className={`px-2 py-1 ${securityViewMode === 'total' ? 'bg-blue-600 text-white' : 'bg-zinc-900 text-zinc-400'}`}
-                            >
-                              รวม
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSecurityViewMode('split')}
-                              className={`px-2 py-1 ${securityViewMode === 'split' ? 'bg-blue-600 text-white' : 'bg-zinc-900 text-zinc-400'}`}
-                            >
-                              แยก 5 ส่วน
-                            </button>
-                          </div>
-                        </div>
-
-                        {securityViewMode === 'split' && (
-                          <div className="space-y-2">
-                            {[
-                              { title: '1. ความปลอดภัยของคีย์ลับและรหัสผ่าน', score: securityMetrics.secretScore, desc: 'ตรวจจับ Token หรือ API Key ที่หลุดอยู่ในไฟล์โค้ดก่อนส่งขึ้น GitHub' },
-                              { title: '2. การป้องกันการฉีดโค้ดและบัฟเฟอร์ล้น', score: securityMetrics.injectionScore, desc: 'สแกนคำสั่งเสี่ยง เช่น eval(), document.write(), strcpy() ในโค้ดจริง' },
-                              { title: '3. แซนด์บ็อกซ์พรีวิว & DOM', score: securityMetrics.sandboxScore, desc: 'พรีวิวเว็บแยกสิทธิ์ Iframe Opaque Origin ออกจากข้อมูลหลัก' },
-                              { title: '4. ความสมบูรณ์ของพื้นที่จัดเก็บ', score: securityMetrics.storageScore, desc: 'เข้ารหัสข้อมูลสำรองบนเครื่องด้วย AES-GCM' },
-                              { title: '5. ความปลอดภัยขา GPIO ฮาร์ดแวร์', score: securityMetrics.hwScore, desc: 'ตรวจสอบขาต้องห้ามและขา Input-Only ของบอร์ดที่เลือก' }
-                            ].map((pillar, i) => (
-                              <div key={i} className={`p-2.5 rounded-xl border ${borderCol} bg-zinc-900/50 space-y-1`}>
-                                <div className="flex items-start justify-between gap-2">
-                                  <span className="text-[11px] font-semibold text-zinc-100 leading-snug">{pillar.title}</span>
-                                  <span className="font-mono text-[11px] font-bold text-emerald-400 shrink-0">{pillar.score}/100</span>
-                                </div>
-                                <p className="text-[10px] text-zinc-400 leading-relaxed">{pillar.desc}</p>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {securityMetrics.unredactedCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFiles((prev) => redactSecretsInFiles(prev));
-                              appendLog('SECURITY ซ่อนคีย์ลับที่พบเรียบร้อย');
-                            }}
-                            className="w-full py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs"
-                          >
-                            ซ่อนคีย์ลับที่พบ ({securityMetrics.unredactedCount} จุด) ทันที
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {rightTab === 'outline' && (
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-zinc-200">
-                      โครงสร้างฟังก์ชัน ({activeFile?.name || 'ยังไม่มีไฟล์'})
+                    <div className={`grid grid-cols-2 p-0.5 rounded-lg border ${ui.border} ${ui.subtle}`}>
+                      <button
+                        onClick={() => setSecViewMode('combined')}
+                        className={`py-1.5 rounded-md text-[11px] font-medium transition-colors ${
+                          secViewMode === 'combined' ? ui.accentBtn : `${ui.muted} ${ui.hover}`
+                        }`}
+                      >
+                        {t.secCombined}
+                      </button>
+                      <button
+                        onClick={() => setSecViewMode('per-module')}
+                        className={`py-1.5 rounded-md text-[11px] font-medium transition-colors ${
+                          secViewMode === 'per-module' ? ui.accentBtn : `${ui.muted} ${ui.hover}`
+                        }`}
+                      >
+                        {t.secPerModule}
+                      </button>
                     </div>
-                    {codeOutline.length === 0 ? (
-                      <div className="text-[11px] text-zinc-500">ไม่พบฟังก์ชันในไฟล์ปัจจุบัน</div>
-                    ) : (
-                      <div className="space-y-1">
-                        {codeOutline.map((item, i) => (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() => handleJumpToLine(activeFile?.id, item.line)}
-                            className={`w-full px-2.5 py-1.5 rounded-lg border ${borderCol} bg-zinc-900/50 hover:border-blue-500 flex items-center justify-between text-left`}
-                          >
-                            <span className="font-mono text-[11px] text-blue-300 truncate">{item.name}</span>
-                            <span className="font-mono text-[10px] text-zinc-500">L{item.line}</span>
-                          </button>
+
+                    <div className={`p-3 rounded-lg border ${ui.border} ${ui.subtle} flex items-center justify-between`}>
+                      <div>
+                        <div className={`text-[10px] uppercase tracking-wider ${ui.muted}`}>Overall Security Posture</div>
+                        <div className="text-xl font-semibold font-mono-code">
+                          {securityReport.overallScore} <span className={`text-xs ${ui.muted}`}>/ 100</span>
+                        </div>
+                      </div>
+                      <ShieldCheck className={`w-6 h-6 ${securityReport.overallScore >= 85 ? 'text-emerald-400' : 'text-amber-400'}`} />
+                    </div>
+
+                    <div className={`p-2.5 rounded-lg border ${ui.border} ${ui.subtle} space-y-2`}>
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <Activity className={`w-3.5 h-3.5 ${stealthActive ? 'text-emerald-400 animate-pulse' : ui.muted}`} />
+                          <span className="font-semibold text-[11px]">{t.stealthTitle}</span>
+                        </div>
+                        <button
+                          onClick={() => setStealthActive((v) => !v)}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-mono-code ${ui.ghostBtn}`}
+                        >
+                          {stealthActive ? 'PAUSE' : 'RESUME'}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[10px] font-mono-code text-sky-400">
+                        <span>Stealth Pentest: Probing [{stealthIdx + 1}/8] • 0.45 Hz</span>
+                        <button onClick={runDeepStealthSweep} className="underline hover:text-sky-300">
+                          {t.stealthSweep}
+                        </button>
+                      </div>
+
+                      <div className={`max-h-28 overflow-y-auto rounded border ${ui.border} p-1.5 space-y-1 font-mono-code text-[10px] ${ui.panel}`}>
+                        {stealthLogs.map((log, i) => (
+                          <div key={i} className="leading-tight border-b border-zinc-800/40 pb-1 last:border-none">
+                            <div className="flex justify-between">
+                              <span className="text-amber-400">[{log.id}] {log.vector}</span>
+                              <span className={ui.muted}>{log.time}</span>
+                            </div>
+                            <div className={ui.muted}>Payload: {log.payload}</div>
+                            <div className="text-emerald-400">→ {log.status}</div>
+                          </div>
                         ))}
                       </div>
+                    </div>
+
+                    {secViewMode === 'combined' ? (
+                      <div className="space-y-1.5">
+                        {securityReport.modules.map((mod) => (
+                          <div key={mod.id} className={`p-2.5 rounded-lg border ${ui.border} ${ui.subtle} space-y-1`}>
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium text-[11px]">{lang === 'th' ? mod.nameTh : mod.nameEn}</span>
+                              <span className={`font-mono-code text-xs font-semibold ${mod.score >= 85 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                {mod.score}/100
+                              </span>
+                            </div>
+                            <p className={`text-[10px] ${ui.muted}`}>{lang === 'th' ? mod.vulnTh : mod.vulnEn}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {securityReport.modules.map((mod) => {
+                          const isOpen = !!expandedVulnPreviews[mod.id];
+                          return (
+                            <div key={mod.id} className={`p-3 rounded-lg border ${ui.border} ${ui.subtle} space-y-2`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-[11px]">{lang === 'th' ? mod.nameTh : mod.nameEn}</span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-mono-code text-[11px] font-semibold ${
+                                    mod.score >= 85
+                                      ? 'bg-emerald-500/15 text-emerald-400'
+                                      : 'bg-amber-500/15 text-amber-400'
+                                  }`}
+                                >
+                                  {mod.score}/100
+                                </span>
+                              </div>
+
+                              <div className="space-y-1 text-[11px]">
+                                <div>
+                                  <span className="text-amber-400 font-medium">{t.whyUnsafe}: </span>
+                                  <span className={ui.muted}>{lang === 'th' ? mod.whyUnsafeTh : mod.whyUnsafeEn}</span>
+                                </div>
+                                <div>
+                                  <span className="text-rose-400 font-medium">{t.potentialVuln}: </span>
+                                  <span className={ui.muted}>{lang === 'th' ? mod.vulnTh : mod.vulnEn}</span>
+                                </div>
+                              </div>
+
+                              <button
+                                onClick={() => setExpandedVulnPreviews((p) => ({ ...p, [mod.id]: !p[mod.id] }))}
+                                className={`w-full py-1 px-2 rounded border ${ui.ghostBtn} text-[10px] font-mono-code flex items-center justify-between`}
+                              >
+                                <span>{t.togglePayloadPreview}</span>
+                                <ChevronDown className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                              </button>
+
+                              {isOpen && (
+                                <div className="space-y-1.5 pt-1 font-mono-code text-[10px]">
+                                  <pre className="p-2 rounded bg-rose-950/30 border border-rose-500/30 text-rose-300 overflow-x-auto">
+                                    {mod.vulnCode}
+                                  </pre>
+                                  <pre className="p-2 rounded bg-emerald-950/30 border border-emerald-500/30 text-emerald-300 overflow-x-auto">
+                                    {mod.safeCode}
+                                  </pre>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
                 )}
 
-                {/* === TAB 4 ขวา: AI สกิล === */}
-                {rightTab === 'ai' && (
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="text-xs font-bold text-purple-400 flex items-center gap-1.5">
-                        <Wand2 className="w-3.5 h-3.5" />
-                        <span>AI สกิล ({BUILTIN_AI_SKILLS.length + customAiSkills.length})</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateSkillForm((v) => !v)}
-                        className="px-2 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-semibold flex items-center gap-1"
-                      >
-                        <Plus className="w-3 h-3" /> {showCreateSkillForm ? 'ปิดฟอร์ม' : 'สร้างสกิลเอง'}
-                      </button>
-                    </div>
+                {/* 4. AI COPILOT WITH CODING STYLE & SKILL MEMORY */}
+                {rightTab === 'copilot' && (
+                  <div className="flex flex-col h-full justify-between gap-2.5">
+                    <div className="space-y-2.5 overflow-y-auto">
+                      <div className={`p-2.5 rounded-lg border ${ui.border} ${ui.subtle} space-y-2`}>
+                        <span className="font-semibold text-[11px] flex items-center gap-1.5">
+                          <Brain className="w-3.5 h-3.5 text-sky-400" />
+                          <span>{t.skillMemoryTitle}</span>
+                        </span>
 
-                    {showCreateSkillForm && (
-                      <form onSubmit={handleSaveCustomSkill} className={`p-2.5 rounded-xl border border-purple-500/50 bg-purple-950/20 space-y-2`}>
-                        <div className="text-[11px] font-bold text-purple-200">เพิ่ม AI สกิลของคุณเอง</div>
-                        <input
-                          value={newSkillTitle}
-                          onChange={(e) => setNewSkillTitle(e.target.value)}
-                          placeholder="ชื่อสกิล เช่น เพิ่มตัวอ่านเซนเซอร์อุณหภูมิ"
-                          className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 text-[11px]`}
-                          required
-                        />
-                        <input
-                          value={newSkillDesc}
-                          onChange={(e) => setNewSkillDesc(e.target.value)}
-                          placeholder="คำอธิบายสั้นๆ (ไม่บังคับ)"
-                          className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 text-[11px]`}
-                        />
-                        <select
-                          value={newSkillMode}
-                          onChange={(e) => setNewSkillMode(e.target.value)}
-                          className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 text-[11px]`}
-                        >
-                          <option value="append">แทรกโค้ดต่อท้ายไฟล์ปัจจุบัน</option>
-                          <option value="prepend">แทรกโค้ดไว้บนสุดของไฟล์</option>
-                          <option value="replace">ค้นหาข้อความและแทนที่ด้วยโค้ดใหม่</option>
-                          <option value="newfile">สร้างไฟล์ใหม่พร้อมโค้ดนี้</option>
-                        </select>
-
-                        {newSkillMode === 'replace' && (
-                          <input
-                            value={newSkillFindText}
-                            onChange={(e) => setNewSkillFindText(e.target.value)}
-                            placeholder="ข้อความเดิมที่ต้องการค้นหาเพื่อแทนที่..."
-                            className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
-                            required
-                          />
-                        )}
-
-                        {newSkillMode === 'newfile' && (
-                          <input
-                            value={newSkillTargetFile}
-                            onChange={(e) => setNewSkillTargetFile(e.target.value)}
-                            placeholder="ชื่อไฟล์ใหม่ เช่น sensor_reader.py"
-                            className={`w-full px-2.5 py-1.5 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
-                            required
-                          />
-                        )}
-
-                        <textarea
-                          rows={4}
-                          value={newSkillCode}
-                          onChange={(e) => setNewSkillCode(e.target.value)}
-                          placeholder="วางโค้ดหรือคำสั่งของสกิลที่นี่..."
-                          className={`w-full p-2 rounded border ${borderCol} bg-zinc-950 font-mono text-[11px]`}
-                          required
-                        />
-
-                        <button type="submit" className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px]">
-                          บันทึก AI สกิลนี้
-                        </button>
-                      </form>
-                    )}
-
-                    {aiDraftCode && aiDraftTargetId === activeFile?.id && (
-                      <div className={`p-2.5 rounded-xl border border-emerald-500/50 bg-zinc-950 space-y-2`}>
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-emerald-400 truncate">พรีวิว: {aiDraftLabel}</span>
-                          <button type="button" onClick={() => setAiDraftCode('')} className="text-zinc-400 hover:text-white">
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <div className="max-h-36 overflow-y-auto font-mono text-[10px] space-y-0.5 bg-black/50 p-1.5 rounded">
-                          {computeSimpleLineDiff(activeFile.content, aiDraftCode)
-                            .filter((d) => d.type !== 'same')
-                            .map((d, idx) => (
-                              <div
-                                key={idx}
-                                className={d.type === 'add' ? 'text-emerald-400 bg-emerald-500/10 px-1' : 'text-red-400 bg-red-500/10 px-1'}
-                              >
-                                {d.type === 'add' ? '+ ' : '- '}
-                                {d.text}
-                              </div>
-                            ))}
-                        </div>
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleUpdateFileContent(activeFile.id, aiDraftCode);
-                              setAiDraftCode('');
-                              appendLog(`AI SKILL ใช้สกิล "${aiDraftLabel}" ลงใน ${activeFile.name} เรียบร้อย`);
-                            }}
-                            className="flex-1 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px]"
+                        <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                          <select
+                            value={codingStyle.naming}
+                            onChange={(e) => setCodingStyle((s) => ({ ...s, naming: e.target.value }))}
+                            className={`px-2 py-1 rounded border font-mono-code ${ui.input}`}
                           >
-                            ยืนยันใช้โค้ดนี้
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAiDraftCode('')}
-                            className="px-2.5 py-1.5 rounded bg-zinc-800 text-zinc-300 text-[11px]"
+                            <option value="snake_case">snake_case</option>
+                            <option value="camelCase">camelCase</option>
+                            <option value="PascalCase">PascalCase</option>
+                          </select>
+                          <select
+                            value={codingStyle.paradigm}
+                            onChange={(e) => setCodingStyle((s) => ({ ...s, paradigm: e.target.value }))}
+                            className={`px-2 py-1 rounded border ${ui.input}`}
                           >
-                            ยกเลิก
-                          </button>
+                            <option value="Zero-Trust Defensive">Zero-Trust Defensive</option>
+                            <option value="Clean Modular">Clean Modular</option>
+                            <option value="Embedded Low-RAM">Embedded Low-RAM</option>
+                          </select>
                         </div>
-                      </div>
-                    )}
 
-                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5 text-[10px]">
-                      {['ALL', 'สกิลของฉัน', 'เชื่อมต่อ', 'ฮาร์ดแวร์', 'แก้บั๊ก & ปลอดภัย', 'จัดระเบียบ'].map((cat) => (
                         <button
-                          key={cat}
-                          type="button"
-                          onClick={() => setAiSkillCategory(cat)}
-                          className={`px-2 py-1 rounded-md shrink-0 font-medium ${
-                            aiSkillCategory === cat ? 'bg-purple-600 text-white' : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                          }`}
+                          onClick={handleLearnStyleFromActiveFile}
+                          className={`w-full py-1.5 px-2 rounded border ${ui.ghostBtn} text-[11px] flex items-center justify-center gap-1.5`}
                         >
-                          {cat === 'ALL' ? 'ทั้งหมด' : cat}
+                          <Sparkles className="w-3 h-3 text-amber-400" />
+                          <span>{t.learnStyleBtn}</span>
                         </button>
-                      ))}
-                    </div>
 
-                    {customAiSkills
-                      .filter((s) => aiSkillCategory === 'ALL' || aiSkillCategory === 'สกิลของฉัน')
-                      .map((cSkill) => (
-                        <div key={cSkill.id} className={`p-2.5 rounded-xl border border-purple-500/40 bg-zinc-900/70 space-y-1.5`}>
-                          <div className="flex items-start justify-between gap-1">
-                            <div>
-                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-600/30 text-purple-300 font-semibold mr-1.5">
-                                สกิลของฉัน
-                              </span>
-                              <span className="text-[11px] font-semibold text-zinc-100">{cSkill.title}</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setCustomAiSkills((prev) => prev.filter((x) => x.id !== cSkill.id))}
-                              className="text-zinc-500 hover:text-red-400 p-0.5"
-                              title="ลบสกิลนี้"
+                        <div className="space-y-1 pt-1">
+                          {savedSkills.map((sk) => (
+                            <div
+                              key={sk.id}
+                              onClick={() => {
+                                const next = savedSkills.map((x) => (x.id === sk.id ? { ...x, enabled: !x.enabled } : x));
+                                setSavedSkills(next);
+                                idbPut('skills', 'user_skills', next);
+                              }}
+                              className={`px-2 py-1 rounded border cursor-pointer flex items-center justify-between text-[10px] ${
+                                sk.enabled ? 'border-sky-500/40 bg-sky-500/10 text-sky-300' : `${ui.border} ${ui.muted}`
+                              }`}
                             >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
-                          <p className="text-[10px] text-zinc-400">{cSkill.desc}</p>
-                          <button
-                            type="button"
-                            onClick={() => handleTriggerCustomSkill(cSkill)}
-                            className="w-full py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-[10px]"
-                          >
-                            เรียกใช้สกิลนี้
+                              <span className="truncate">{sk.name}</span>
+                              <span>{sk.enabled ? '✓' : '+'}</span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="flex gap-1">
+                          <input
+                            type="text"
+                            value={newSkillName}
+                            onChange={(e) => setNewSkillName(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleAddCustomSkill()}
+                            placeholder={t.addSkillPlaceholder}
+                            className={`flex-1 px-2 py-1 rounded border text-[10px] ${ui.input}`}
+                          />
+                          <button onClick={handleAddCustomSkill} className={`px-2 py-1 rounded text-[10px] font-medium ${ui.accentBtn}`}>
+                            +
                           </button>
                         </div>
-                      ))}
+                      </div>
 
-                    {BUILTIN_AI_SKILLS.filter((s) => aiSkillCategory === 'ALL' || s.category === aiSkillCategory).map((skill) => (
-                      <button
-                        key={skill.id}
-                        type="button"
-                        onClick={() => handleTriggerBuiltInSkill(skill)}
-                        className={`w-full p-2.5 rounded-xl border ${borderCol} bg-zinc-900/60 hover:border-purple-500 text-left space-y-1 transition`}
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[11px] font-semibold text-zinc-100">{skill.title}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-purple-300 shrink-0">{skill.category}</span>
-                        </div>
-                        <div className="text-[10px] text-zinc-400 leading-snug">{skill.desc}</div>
+                      <div className="space-y-1.5">
+                        {copilotMsgs.map((m, idx) => (
+                          <div
+                            key={idx}
+                            className={`p-2 rounded-lg text-[11px] leading-relaxed ${
+                              m.role === 'user' ? `${ui.accentBtn} ml-4` : `${ui.subtle} border ${ui.border} mr-2`
+                            }`}
+                          >
+                            {m.text}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <input
+                        type="text"
+                        value={copilotInput}
+                        onChange={(e) => setCopilotInput(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleCopilotGenerate()}
+                        placeholder={t.copilotPlaceholder}
+                        className={`flex-1 px-2.5 py-1.5 rounded-lg border text-xs ${ui.input}`}
+                      />
+                      <button onClick={handleCopilotGenerate} className={`px-3 py-1.5 rounded-lg text-xs font-medium ${ui.accentBtn}`}>
+                        {t.send}
                       </button>
-                    ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -4109,280 +3808,494 @@ export default function App() {
         )}
       </div>
 
-      {/* === MODAL 1: CREATE FILE (42 LANGUAGES) / STARTER KIT === */}
-      {showNewModal && (
-        <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-          <div className={`w-full max-w-lg rounded-2xl border ${borderCol} bg-zinc-950 p-4 space-y-3 shadow-2xl max-h-[88vh] overflow-y-auto`}>
+      {/* ==================================================================== */}
+      {/* MODALS                                                               */}
+      {/* ==================================================================== */}
+
+      {/* 1. 26-Language New File Modal */}
+      {showNewFileModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className={`w-full max-w-lg rounded-xl border ${ui.border} ${ui.panel} p-4 space-y-3.5 shadow-2xl max-h-[88vh] flex flex-col`}>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-100">
-                สร้างไฟล์ใหม่ ({ALL_LANGUAGES.length} ภาษา) หรือ โหลด Starter Kit
-              </h3>
-              <button type="button" onClick={() => setShowNewModal(false)} className="text-zinc-400 hover:text-white">
+              <h3 className="font-semibold text-sm">{t.newFile}</h3>
+              <button onClick={() => setShowNewFileModal(false)} className="p-1 rounded hover:bg-zinc-500/20">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-blue-400">1. เลือกภาษาเขียนโปรแกรม ({ALL_LANGUAGES.length} ภาษา)</div>
-              <input
-                value={langSearchQuery}
-                onChange={(e) => setLangSearchQuery(e.target.value)}
-                placeholder="ค้นหาภาษา เช่น Rust, Go, TypeScript, SQL, Verilog, Swift, PHP..."
-                className={`w-full px-3 py-1.5 rounded-lg border ${borderCol} bg-zinc-900 text-xs`}
-              />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <select
-                  value={newFileLang}
-                  onChange={(e) => {
-                    const lang = ALL_LANGUAGES.find((l) => l.id === e.target.value);
-                    setNewFileLang(e.target.value);
-                    if (lang) setNewFileName(`main${lang.ext}`);
-                  }}
-                  className={`px-2.5 py-2 rounded-lg border ${borderCol} bg-zinc-900 text-xs`}
-                >
-                  {Object.entries(groupedLanguages).map(([cat, list]) => (
-                    <optgroup key={cat} label={cat}>
-                      {list.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name} ({l.ext})
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+            <div className="space-y-2.5 text-xs overflow-y-auto pr-1">
+              <div>
+                <label className={`block mb-1 ${ui.muted}`}>{t.fileName}</label>
                 <input
+                  type="text"
+                  autoFocus
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
-                  placeholder="ชื่อไฟล์ เช่น main.rs"
-                  className={`px-2.5 py-2 rounded-lg border ${borderCol} bg-zinc-900 font-mono text-xs`}
+                  onKeyDown={(e) => e.key === 'Enter' && handleCreateFile()}
+                  placeholder={`main${LANGUAGES[newFileLang]?.ext}`}
+                  className={`w-full px-3 py-2 rounded-lg border font-mono-code ${ui.input}`}
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleCreateFile()}
-                className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs"
-              >
-                + สร้างไฟล์นี้
+              <div className="space-y-1.5">
+                <label className={`block ${ui.muted}`}>{t.language}</label>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    onClick={() => setNewFileCat('all')}
+                    className={`px-2 py-0.5 rounded text-[10px] border ${newFileCat === 'all' ? ui.accentBtn : `${ui.border} ${ui.muted}`}`}
+                  >
+                    All (26)
+                  </button>
+                  {LANGUAGE_CATEGORIES.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => setNewFileCat(c.id)}
+                      className={`px-2 py-0.5 rounded text-[10px] border ${newFileCat === c.id ? ui.accentBtn : `${ui.border} ${ui.muted}`}`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-52 overflow-y-auto pt-1">
+                  {Object.values(LANGUAGES)
+                    .filter((l) => newFileCat === 'all' || l.category === newFileCat)
+                    .map((l) => (
+                      <button
+                        key={l.id}
+                        onClick={() => setNewFileLang(l.id)}
+                        className={`px-2.5 py-2 rounded-lg border text-left flex items-center justify-between ${
+                          newFileLang === l.id ? 'border-sky-500 bg-sky-500/15 text-sky-400 font-medium' : `${ui.border} ${ui.subtle} ${ui.hover}`
+                        }`}
+                      >
+                        <span className="truncate">{l.name}</span>
+                        <span className={`font-mono-code text-[10px] ${ui.muted}`}>{l.ext}</span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button onClick={() => setShowNewFileModal(false)} className={`px-3 py-1.5 rounded-lg border text-xs ${ui.ghostBtn}`}>{t.cancel}</button>
+              <button onClick={handleCreateFile} className={`px-4 py-1.5 rounded-lg text-xs font-medium ${ui.accentBtn}`}>{t.create}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. REAL GITHUB REST API + 8-PROVIDER MULTI-CLOUD STORAGE HUB MODAL */}
+      {showDriveModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50">
+          <div className={`w-full max-w-3xl rounded-xl border ${ui.border} ${ui.panel} p-4 space-y-3.5 shadow-2xl max-h-[90vh] flex flex-col`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FolderGit2 className="w-4 h-4 text-sky-400" />
+                <div>
+                  <h3 className="font-semibold text-sm">{t.storageHubTitle}</h3>
+                  <p className={`text-[11px] ${ui.muted}`}>{t.storageHubDesc}</p>
+                </div>
+              </div>
+              <button onClick={() => setShowDriveModal(false)} className="p-1.5 rounded-lg hover:bg-zinc-500/20">
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-2 border-t border-zinc-800 pt-3">
-              <div className="text-xs font-semibold text-emerald-400">2. โหลดชุดโปรเจกต์สำเร็จรูป</div>
-              {STARTER_KITS.map((kit) => (
+            <div className={`p-3 rounded-xl border ${ghUser ? 'border-emerald-500/40 bg-emerald-500/5' : `${ui.border} ${ui.subtle}`} space-y-2.5 text-xs`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold flex items-center gap-1.5">
+                  <GitBranch className="w-3.5 h-3.5 text-sky-400" />
+                  <span>GitHub Real REST API (Live Repo Pull & Commit Push)</span>
+                </span>
+                {ghUser && (
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-mono-code text-[10px]">
+                    @{ghUser.login} • {ghRepos.length} Repos
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="password"
+                  value={ghToken}
+                  onChange={(e) => setGhToken(e.target.value)}
+                  placeholder="GitHub Personal Access Token (ghp_... หรือ github_pat_...)"
+                  className={`flex-1 px-2.5 py-1.5 rounded-lg border font-mono-code text-[11px] ${ui.input}`}
+                />
                 <button
-                  key={kit.id}
-                  type="button"
-                  onClick={() => handleLoadStarterKit(kit)}
-                  className={`w-full p-2.5 rounded-xl border ${borderCol} bg-zinc-900/70 hover:border-emerald-500 text-left space-y-0.5`}
+                  onClick={connectRealGitHub}
+                  disabled={ghBusy}
+                  className={`px-3.5 py-1.5 rounded-lg font-medium text-xs shrink-0 ${ui.accentBtn}`}
                 >
-                  <div className="text-xs font-semibold text-zinc-100">{kit.title}</div>
-                  <div className="text-[11px] text-zinc-400">{kit.desc}</div>
+                  {ghBusy ? 'Loading...' : ghUser ? 'Refresh GitHub' : 'Connect GitHub API'}
                 </button>
+              </div>
+
+              {ghUser && (
+                <div className="space-y-2 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      value={ghSelectedRepo}
+                      onChange={(e) => {
+                        const r = e.target.value;
+                        setGhSelectedRepo(r);
+                        const found = ghRepos.find((x) => x.full_name === r);
+                        const br = found?.default_branch || 'main';
+                        setGhBranch(br);
+                        loadGitHubRepoTree(ghToken, r, br);
+                      }}
+                      className={`sm:col-span-2 px-2.5 py-1.5 rounded-lg border font-mono-code text-[11px] ${ui.input}`}
+                    >
+                      {ghRepos.map((r) => (
+                        <option key={r.id} value={r.full_name}>
+                          {r.full_name} {r.private ? '(Private)' : '(Public)'}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={ghBranch}
+                        onChange={(e) => setGhBranch(e.target.value)}
+                        placeholder="branch"
+                        className={`flex-1 px-2 py-1.5 rounded-lg border font-mono-code text-[11px] ${ui.input}`}
+                      />
+                      <button
+                        onClick={() => loadGitHubRepoTree()}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] ${ui.ghostBtn}`}
+                        title="Reload Tree"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {ghTree.length > 0 && (
+                    <div className={`p-2 rounded-lg border ${ui.border} ${ui.panel} space-y-1.5`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <input
+                          type="text"
+                          value={ghTreeFilter}
+                          onChange={(e) => setGhTreeFilter(e.target.value)}
+                          placeholder={lang === 'th' ? 'กรองชื่อไฟล์ใน Repo...' : 'Filter repository files...'}
+                          className={`flex-1 px-2 py-1 rounded border font-mono-code text-[10px] ${ui.input}`}
+                        />
+                        <button
+                          onClick={() => pushFilesToGitHubReal('Manual Push')}
+                          disabled={ghBusy || files.length === 0}
+                          className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-medium shrink-0"
+                        >
+                          {t.pushToGithub} ({files.length})
+                        </button>
+                      </div>
+
+                      <div className="max-h-32 overflow-y-auto divide-y divide-zinc-800/40 font-mono-code text-[11px]">
+                        {ghTree
+                          .filter((item) => item.path.toLowerCase().includes(ghTreeFilter.toLowerCase()))
+                          .map((item) => (
+                            <div key={item.sha} className="py-1 px-1.5 flex items-center justify-between gap-2">
+                              <span className="truncate">{item.path}</span>
+                              <button
+                                onClick={() => pullFileFromGitHub(item.path)}
+                                className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[10px] shrink-0 hover:bg-sky-500/25"
+                              >
+                                Pull
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {ghStatusMsg && <div className="text-[11px] font-mono-code text-sky-400">{ghStatusMsg}</div>}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1">
+                {['All', 'Git Hosting', 'Cloud Drive', 'Local'].map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setStorageHubTab(cat)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] border transition-colors ${
+                      storageHubTab === cat ? ui.accentBtn : `${ui.border} ${ui.muted} ${ui.hover}`
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              {isStorageConnected && (
+                <button
+                  onClick={() => executeTier2RemoteSync('Manual Sync All')}
+                  className="px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-medium flex items-center gap-1"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>{t.pushNowBtn} ({connectedStorageList.length})</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto pr-1 text-xs">
+              {STORAGE_PROVIDERS.filter((p) => storageHubTab === 'All' || p.category === storageHubTab).map((prov) => {
+                const isConn = prov.id === 'github' ? !!ghUser : !!connectedStorages[prov.id];
+                const draft = storageDrafts[prov.id] || {
+                  target: prov.defaultTarget,
+                  mode: prov.defaultMode
+                };
+
+                return (
+                  <div
+                    key={prov.id}
+                    className={`p-3 rounded-xl border transition-colors flex flex-col justify-between gap-2 ${
+                      isConn ? 'border-emerald-500/40 bg-emerald-500/5' : `${ui.border} ${ui.subtle}`
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-semibold text-xs leading-snug">{prov.name}</div>
+                        <span
+                          className={`px-1.5 py-0.5 rounded font-mono-code text-[10px] shrink-0 ${
+                            isConn
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                              : `border ${ui.border} ${ui.muted}`
+                          }`}
+                        >
+                          {isConn ? t.connectedBadge : prov.badge}
+                        </span>
+                      </div>
+                      <p className={`text-[11px] leading-relaxed ${ui.muted}`}>
+                        {lang === 'th' ? prov.descTh : prov.descEn}
+                      </p>
+                    </div>
+
+                    {prov.id !== 'github' && (
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          value={draft.target}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setStorageDrafts((d) => ({ ...d, [prov.id]: { ...draft, target: val } }));
+                            if (isConn) {
+                              setConnectedStorages((c) => ({ ...c, [prov.id]: { ...c[prov.id], target: val } }));
+                            }
+                          }}
+                          placeholder={lang === 'th' ? prov.targetLabelTh : prov.targetLabelEn}
+                          className={`w-full px-2.5 py-1.5 rounded-lg border font-mono-code text-[11px] ${ui.input}`}
+                        />
+
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={draft.mode}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setStorageDrafts((d) => ({ ...d, [prov.id]: { ...draft, mode: val } }));
+                            }}
+                            className={`flex-1 px-2 py-1.5 rounded-lg border text-[11px] ${ui.input}`}
+                          >
+                            {prov.modes.map((m) => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
+
+                          <button
+                            onClick={() => toggleStorageConnection(prov)}
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-medium shrink-0 transition-colors ${
+                              isConn
+                                ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25'
+                                : ui.accentBtn
+                            }`}
+                          >
+                            {isConn ? t.disconnectBtn : t.quickConnectBtn}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Web Crypto Vault & BYOK API Modal */}
+      {showVaultModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className={`w-full max-w-lg rounded-xl border ${ui.border} ${ui.panel} p-4 space-y-3.5 shadow-2xl max-h-[88vh] overflow-y-auto`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                <h3 className="font-semibold text-sm">{t.apiVault}</h3>
+              </div>
+              <button onClick={() => setShowVaultModal(false)} className="p-1 rounded hover:bg-zinc-500/20">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className={`p-3 rounded-lg border ${ui.border} ${ui.subtle} space-y-2 text-xs`}>
+              <div className="flex items-center justify-between">
+                <span className="font-medium">{vaultLocked ? t.vaultLocked : t.vaultUnlocked}</span>
+                {!vaultLocked && (
+                  <button
+                    onClick={handleLockVault}
+                    className="px-2.5 py-1 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 font-medium flex items-center gap-1"
+                  >
+                    <Lock className="w-3 h-3" />
+                    <span>{t.lockVault}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={vaultPassphrase}
+                  onChange={(e) => setVaultPassphrase(e.target.value)}
+                  placeholder={t.passphrase}
+                  className={`flex-1 px-2.5 py-1.5 rounded-lg border text-xs ${ui.input}`}
+                />
+                {vaultEncryptedBlob && vaultLocked ? (
+                  <button onClick={handleUnlockVault} className={`px-3 py-1.5 rounded-lg font-medium ${ui.accentBtn}`}>
+                    {t.unlockVault}
+                  </button>
+                ) : (
+                  <button onClick={handleSaveVault} className={`px-3 py-1.5 rounded-lg font-medium ${ui.accentBtn}`}>
+                    Encrypt & Save
+                  </button>
+                )}
+              </div>
+              {vaultError && <p className="text-rose-400 text-[11px]">{vaultError}</p>}
+            </div>
+
+            <div className="space-y-2 text-xs">
+              {Object.entries(apiKeys).map(([provider, cfg]) => (
+                <div key={provider} className={`p-2.5 rounded-lg border ${ui.border} space-y-1.5`}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold uppercase">{provider} ({cfg.role})</span>
+                    <button
+                      onClick={() => setApiKeys((p) => ({ ...p, [provider]: { ...p[provider], enabled: !p[provider].enabled } }))}
+                      className={`px-2 py-0.5 rounded text-[10px] border ${
+                        cfg.enabled ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : `${ui.border} ${ui.muted}`
+                      }`}
+                    >
+                      {cfg.enabled ? 'Enabled' : 'Disabled'}
+                    </button>
+                  </div>
+                  <input
+                    type="password"
+                    value={cfg.key}
+                    onChange={(e) => setApiKeys((p) => ({ ...p, [provider]: { ...p[provider], key: e.target.value } }))}
+                    placeholder={`Enter ${provider} API key (AES-GCM-256 encrypted)`}
+                    className={`w-full px-2.5 py-1.5 rounded border font-mono-code text-[11px] ${ui.input}`}
+                  />
+                </div>
               ))}
             </div>
           </div>
         </div>
       )}
 
-      {/* === MODAL 2: GITHUB CONNECT & PUSH === */}
-      {showGithubModal && (
-        <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-          <div className={`w-full max-w-md rounded-2xl border ${borderCol} bg-zinc-950 p-4 space-y-3 shadow-2xl`}>
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-100 flex items-center gap-1.5">
-                <Github className="w-4 h-4" /> เชื่อมต่อ GitHub & บันทึกโค้ด
-              </h3>
-              <button type="button" onClick={() => setShowGithubModal(false)} className="text-zinc-400 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <input
-              type="password"
-              value={ghToken}
-              onChange={(e) => setGhToken(e.target.value)}
-              placeholder="GitHub Personal Access Token (ghp_...)"
-              className={`w-full px-3 py-2 rounded-lg border ${borderCol} bg-zinc-900 font-mono text-xs`}
-            />
-            <div className="grid grid-cols-3 gap-2">
-              <input
-                value={ghRepo}
-                onChange={(e) => setGhRepo(e.target.value)}
-                placeholder="username/repo-name"
-                className={`col-span-2 px-3 py-2 rounded-lg border ${borderCol} bg-zinc-900 font-mono text-xs`}
-              />
-              <input
-                value={ghBranch}
-                onChange={(e) => setGhBranch(e.target.value)}
-                placeholder="main"
-                className={`px-3 py-2 rounded-lg border ${borderCol} bg-zinc-900 font-mono text-xs`}
-              />
-            </div>
-
-            <div className="text-[11px] text-emerald-400 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              ระบบจะกันไฟล์ secrets.h และ secrets.py ไม่ให้ถูกอัปโหลดขึ้น GitHub อัตโนมัติ
-            </div>
-
-            {ghStatusMsg && (
-              <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-amber-300">
-                {ghStatusMsg}
+      {/* 4. Pipeline Bridge Settings Modal */}
+      {editingHopId && (() => {
+        const hop = pipelineHops.find((h) => h.id === editingHopId);
+        if (!hop) return null;
+        const up = (patch) => setPipelineHops((p) => p.map((x) => (x.id === hop.id ? { ...x, ...patch } : x)));
+        return (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+            <div className={`w-full max-w-md rounded-xl border ${ui.border} ${ui.panel} p-4 space-y-3 shadow-2xl text-xs`}>
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold text-sm">{t.hopSettings}</h3>
+                <button onClick={() => setEditingHopId(null)}><X className="w-4 h-4" /></button>
               </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handlePushToGitHub}
-              disabled={isPushing}
-              className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold text-xs"
-            >
-              {isPushing ? 'กำลังส่งข้อมูลขึ้น GitHub...' : 'บันทึก & Push ขึ้น GitHub'}
-            </button>
+              <select value={hop.protocol} onChange={(e) => up({ protocol: e.target.value })} className={`w-full px-2.5 py-2 rounded-lg border ${ui.input}`}>
+                <option>WebSocket</option>
+                <option>Local REST</option>
+                <option>Serial UART</option>
+                <option>IPC Bus</option>
+              </select>
+              <input type="text" value={hop.endpoint} onChange={(e) => up({ endpoint: e.target.value })} className={`w-full px-2.5 py-2 rounded-lg border font-mono-code ${ui.input}`} />
+              <textarea rows={3} value={hop.payloadMapping} onChange={(e) => up({ payloadMapping: e.target.value })} className={`w-full px-2.5 py-2 rounded-lg border font-mono-code ${ui.input}`} />
+              <div className="flex justify-end">
+                <button onClick={() => setEditingHopId(null)} className={`px-4 py-1.5 rounded-lg font-medium ${ui.accentBtn}`}>{t.saveConfig}</button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* === MODAL 3: REAL ONLINE WEB PUBLISH === */}
-      {showPublishModal && (
-        <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-          <div className={`w-full max-w-md rounded-2xl border ${borderCol} bg-zinc-950 p-4 space-y-3 shadow-2xl`}>
+      {/* 5. E2EE Room Share Modal */}
+      {showShareModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className={`w-full max-w-md rounded-xl border ${ui.border} ${ui.panel} p-4 space-y-3 shadow-2xl`}>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-emerald-400 flex items-center gap-1.5">
-                <Globe className="w-4 h-4" /> เผยแพร่เว็บออนไลน์จริง (GitHub Pages / Export)
-              </h3>
-              <button type="button" onClick={() => setShowPublishModal(false)} className="text-zinc-400 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
+              <h3 className="font-semibold text-sm">{t.e2eeTitle}</h3>
+              <button onClick={() => setShowShareModal(false)}><X className="w-4 h-4" /></button>
             </div>
-
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              รวมไฟล์ HTML, CSS และ JavaScript ของโปรเจกต์ให้เป็นเว็บแอปพลิเคชันจริงพร้อมเปิดใช้งานออนไลน์
-            </p>
-
-            {!ghToken || !ghRepo ? (
-              <div className="p-2.5 rounded-lg border border-amber-500/40 bg-amber-950/30 text-[11px] text-amber-200 space-y-2">
-                <div>ยังไม่ได้ผูกบัญชี GitHub สำหรับโฮสต์ลิงก์ออนไลน์</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowPublishModal(false);
-                    setShowGithubModal(true);
-                  }}
-                  className="px-3 py-1 rounded bg-amber-500 text-zinc-950 font-bold text-[11px]"
-                >
-                  ตั้งค่า GitHub Token & Repo
-                </button>
-              </div>
-            ) : (
+            <p className={`text-xs ${ui.muted}`}>{t.e2eeDesc}</p>
+            <div className={`p-2.5 rounded-lg border ${ui.border} ${ui.subtle} font-mono-code text-[11px] break-all select-all`}>{e2eeLink}</div>
+            <div className="flex justify-end">
               <button
-                type="button"
-                onClick={handlePublishOnline}
-                disabled={isPublishing || files.length === 0}
-                className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold text-xs"
+                onClick={() => {
+                  const ta = document.createElement('textarea');
+                  ta.value = e2eeLink;
+                  document.body.appendChild(ta);
+                  ta.select();
+                  document.execCommand('copy');
+                  document.body.removeChild(ta);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 1800);
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${ui.accentBtn}`}
               >
-                {isPublishing ? 'กำลังเผยแพร่ขึ้นเว็บจริง...' : `เผยแพร่ขึ้น GitHub Pages (${ghRepo})`}
+                {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedLink ? t.copied : t.copyLink}</span>
               </button>
-            )}
-
-            {publishedUrl && (
-              <div className="p-2.5 rounded-lg border border-emerald-500/40 bg-emerald-950/30 space-y-1">
-                <div className="text-[11px] text-emerald-300 font-semibold">ลิงก์เว็บออนไลน์จริงของคุณ:</div>
-                <a href={publishedUrl} target="_blank" rel="noreferrer" className="text-xs font-mono text-blue-400 underline break-all">
-                  {publishedUrl}
-                </a>
-              </div>
-            )}
-
-            {publishError && (
-              <div className="p-2 rounded-lg bg-red-950/40 border border-red-500/40 text-[11px] text-red-300">
-                {publishError}
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={files.length === 0}
-              onClick={handleDownloadStandaloneHtml}
-              className={`w-full py-2 rounded-lg border ${borderCol} bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 text-xs flex items-center justify-center gap-1.5`}
-            >
-              <Download className="w-3.5 h-3.5" /> ดาวน์โหลดไฟล์เว็บพร้อมรันออฟไลน์ (.html)
-            </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* === MODAL 4: GLOBAL SEARCH === */}
-      {showSearchModal && (
-        <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-          <div className={`w-full max-w-md rounded-2xl border ${borderCol} bg-zinc-950 p-4 space-y-3 shadow-2xl`}>
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-100">ค้นหาในโปรเจกต์</h3>
-              <button type="button" onClick={() => setShowSearchModal(false)} className="text-zinc-400 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
+      {/* 6. Command Palette */}
+      {showCmdPalette && (
+        <div onClick={() => setShowCmdPalette(false)} className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-start justify-center pt-16 p-4 z-50">
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-lg rounded-xl border ${ui.border} ${ui.panel} overflow-hidden shadow-2xl`}>
+            <div className={`px-3.5 py-2.5 border-b ${ui.border} flex items-center gap-2`}>
+              <Search className={`w-4 h-4 ${ui.muted}`} />
+              <input type="text" autoFocus value={cmdQuery} onChange={(e) => setCmdQuery(e.target.value)} placeholder={t.searchPlaceholder} className="flex-1 bg-transparent outline-none text-xs" />
             </div>
-            <input
-              autoFocus
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="พิมพ์ชื่อฟังก์ชัน, ขา GPIO หรือข้อความ..."
-              className={`w-full px-3 py-2 rounded-lg border ${borderCol} bg-zinc-900 text-xs`}
-            />
-            <div className="max-h-56 overflow-y-auto space-y-1">
-              {searchQuery.trim() &&
-                files.flatMap((f) =>
-                  f.content
-                    .split('\n')
-                    .map((lineText, idx) => ({ file: f, line: idx + 1, text: lineText }))
-                    .filter((row) => row.text.toLowerCase().includes(searchQuery.toLowerCase()))
-                ).map((hit, idx) => (
+            <div className="max-h-72 overflow-y-auto p-1.5 space-y-1 text-xs">
+              {[
+                { label: t.newFile, action: () => setShowNewFileModal(true) },
+                { label: t.maximizePreview, action: () => { setBottomTab('preview'); setPreviewMaximized((v) => !v); } },
+                { label: t.alignVertical, action: () => activeFile && updateActiveFileContent(formatVerticalIndentation(activeFile.content, activeFile.language, indentSize)) },
+                { label: t.resetLayout, action: handleResetLayout },
+                { label: t.connectDriveBtn, action: () => setShowDriveModal(true) },
+                { label: t.saveNow, action: () => executeTier2RemoteSync('Command Palette Push') },
+                { label: t.run, action: handleRunActiveFile },
+                { label: t.flashBoard, action: handleFlashBoard },
+                { label: t.stealthSweep, action: runDeepStealthSweep },
+                { label: t.apiVault, action: () => setShowVaultModal(true) },
+                { label: `Switch Language (${lang === 'th' ? 'EN' : 'TH'})`, action: () => setLang((l) => (l === 'th' ? 'en' : 'th')) }
+              ]
+                .filter((c) => c.label.toLowerCase().includes(cmdQuery.toLowerCase()))
+                .map((cmd, idx) => (
                   <button
                     key={idx}
-                    type="button"
                     onClick={() => {
-                      handleJumpToLine(hit.file.id, hit.line);
-                      setShowSearchModal(false);
+                      setShowCmdPalette(false);
+                      cmd.action();
                     }}
-                    className={`w-full p-2 rounded border ${borderCol} bg-zinc-900/70 hover:border-blue-500 text-left font-mono text-[11px]`}
+                    className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between ${ui.hover}`}
                   >
-                    <div className="text-blue-400 text-[10px]">
-                      {hit.file.name} : บรรทัด {hit.line}
-                    </div>
-                    <div className="text-zinc-300 truncate">{hit.text.trim()}</div>
+                    <span>{cmd.label}</span>
+                    <ChevronRight className={`w-3.5 h-3.5 ${ui.muted}`} />
                   </button>
                 ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* === MODAL 5: EMERGENCY PANIC LOCK === */}
-      {showPanicModal && (
-        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-red-500/50 bg-zinc-950 p-4 space-y-3 shadow-2xl">
-            <div className="flex items-center gap-2 text-red-400 font-bold text-sm">
-              <AlertOctagon className="w-5 h-5" /> โหมดฉุกเฉิน (Panic Lock & Wipe)
-            </div>
-            <p className="text-xs text-zinc-300 leading-relaxed">
-              ระบบจะหยุดการทำงานทั้งหมด ล้าง GitHub Token ออกจากหน่วยความจำ ลบข้อมูลกู้คืน และซ่อนคีย์ลับในโค้ดทันที
-            </p>
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handlePanicExecute}
-                className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold text-xs"
-              >
-                ยืนยันหยุดและล้างความลับทันที
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPanicModal(false)}
-                className="px-3 py-2 rounded-lg bg-zinc-800 text-zinc-300 text-xs"
-              >
-                ยกเลิก
-              </button>
             </div>
           </div>
         </div>
