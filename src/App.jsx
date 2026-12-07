@@ -3,10 +3,11 @@ import {
   Folder, FileCode2, GitBranch, Cpu, Puzzle, Play, Zap, Shield, ShieldCheck,
   Bug, Compass, Sparkles, Search, Plus, Upload, Download,
   Trash2, Settings, Lock, Unlock, Share2, Sun, Moon, PanelLeft, PanelRight,
-  ChevronRight, ChevronDown, X, Check, AlertTriangle, Terminal as TerminalIcon,
+  ChevronRight, ChevronDown, ChevronUp, X, Check, AlertTriangle, Terminal as TerminalIcon,
   Eye, RefreshCw, Cloud, History, Wrench, Code2,
   Copy, CheckCircle2, Activity, Brain, Clock, GitPullRequest, FolderGit2, HardDrive,
-  Maximize2, Minimize2, Smartphone, Tablet, Monitor, AlignLeft, RotateCcw, Replace
+  Maximize2, Minimize2, Smartphone, Tablet, Monitor, AlignLeft, RotateCcw, RotateCw,
+  Replace, GripVertical, Radio, Database, FileJson, FileText, KeyRound, Layers
 } from 'lucide-react';
 
 // ============================================================================
@@ -99,7 +100,13 @@ const I18N = {
     restorePreview: 'ย่อกลับขนาดปกติ',
     alignVertical: 'จัดแนวตั้ง',
     findReplace: 'ค้นหา/แทนที่',
-    resetLayout: 'รีเซ็ตขนาดแถบ'
+    resetLayout: 'รีเซ็ตขนาดแถบ',
+    confirmCloseTitle: 'ยืนยันการปิดแท็บไฟล์',
+    confirmCloseMsg: 'คุณแน่ใจหรือไม่ที่จะปิดแท็บไฟล์ "{name}"?',
+    confirmDeleteTitle: 'ยืนยันการลบไฟล์',
+    confirmDeleteMsg: 'คุณแน่ใจหรือไม่ที่จะลบไฟล์ "{name}" ออกจากพื้นที่ทำงาน?',
+    confirmBtn: 'ยืนยัน',
+    rotateViewport: 'หมุนแนวตั้ง / แนวนอน'
   },
   en: {
     brand: 'AetherIDE',
@@ -187,7 +194,13 @@ const I18N = {
     restorePreview: 'Exit Fullscreen',
     alignVertical: 'Align Vertical',
     findReplace: 'Find & Replace',
-    resetLayout: 'Reset Layout'
+    resetLayout: 'Reset Layout',
+    confirmCloseTitle: 'Confirm Close Tab',
+    confirmCloseMsg: 'Are you sure you want to close tab "{name}"?',
+    confirmDeleteTitle: 'Confirm Delete File',
+    confirmDeleteMsg: 'Are you sure you want to permanently delete "{name}" from workspace?',
+    confirmBtn: 'Confirm',
+    rotateViewport: 'Rotate Portrait / Landscape'
   }
 };
 
@@ -412,6 +425,43 @@ const BUILD_PROFILES = [
 ];
 
 const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1500000, 2000000];
+
+const DEVICE_VIEWPORTS = [
+  { id: 'full', label: 'Full Screen (100%)', short: 'Full', width: null, height: null, kind: 'desktop' },
+  { id: 'desktop', label: 'Desktop (1440 × 900)', short: 'Desktop', width: 1440, height: 900, kind: 'desktop' },
+  { id: 'laptop', label: 'Laptop (1280 × 800)', short: 'Laptop', width: 1280, height: 800, kind: 'desktop' },
+  { id: 'ipad-pro-11', label: 'iPad Pro 11" (834 × 1194)', short: 'iPad Pro 11"', width: 834, height: 1194, kind: 'tablet' },
+  { id: 'ipad-mini', label: 'iPad Mini / Gen 10 (768 × 1024)', short: 'iPad Mini/10', width: 768, height: 1024, kind: 'tablet' },
+  { id: 'iphone-15-pro-max', label: 'iPhone 15 Pro Max (430 × 932)', short: 'iPhone 15 PM', width: 430, height: 932, kind: 'mobile' },
+  { id: 'xiaomi-15t', label: 'Xiaomi 15T / Android Flagship (412 × 915)', short: 'Xiaomi 15T', width: 412, height: 915, kind: 'mobile' },
+  { id: 'iphone-se', label: 'iPhone SE (375 × 667)', short: 'iPhone SE', width: 375, height: 667, kind: 'mobile' }
+];
+
+function getExtensionVisual(ext) {
+  const idMap = {
+    'ext-1': { Icon: Cpu, badge: 'Hardware', color: 'text-amber-400', bg: 'bg-amber-500/15 border-amber-500/30' },
+    'ext-2': { Icon: ShieldCheck, badge: 'Security', color: 'text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-500/30' },
+    'ext-3': { Icon: Activity, badge: 'Security', color: 'text-rose-400', bg: 'bg-rose-500/15 border-rose-500/30' },
+    'ext-4': { Icon: Brain, badge: 'AI', color: 'text-purple-400', bg: 'bg-purple-500/15 border-purple-500/30' },
+    'ext-5': { Icon: Share2, badge: 'Cloud', color: 'text-sky-400', bg: 'bg-sky-500/15 border-sky-500/30' },
+    'ext-6': { Icon: TerminalIcon, badge: 'Runtime', color: 'text-cyan-400', bg: 'bg-cyan-500/15 border-cyan-500/30' },
+    'ext-7': { Icon: Radio, badge: 'Hardware', color: 'text-amber-400', bg: 'bg-amber-500/15 border-amber-500/30' },
+    'ext-8': { Icon: Code2, badge: 'Languages', color: 'text-blue-400', bg: 'bg-blue-500/15 border-blue-500/30' },
+    'ext-9': { Icon: Cpu, badge: 'Hardware', color: 'text-orange-400', bg: 'bg-orange-500/15 border-orange-500/30' },
+    'ext-10': { Icon: Shield, badge: 'Security', color: 'text-rose-400', bg: 'bg-rose-500/15 border-rose-500/30' },
+    'ext-11': { Icon: Layers, badge: 'Cloud', color: 'text-indigo-400', bg: 'bg-indigo-500/15 border-indigo-500/30' },
+    'ext-12': { Icon: GitBranch, badge: 'Cloud', color: 'text-sky-400', bg: 'bg-sky-500/15 border-sky-500/30' },
+    'ext-13': { Icon: Activity, badge: 'Hardware', color: 'text-amber-400', bg: 'bg-amber-500/15 border-amber-500/30' },
+    'ext-14': { Icon: KeyRound, badge: 'Security', color: 'text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-500/30' },
+    'ext-15': { Icon: Code2, badge: 'Languages', color: 'text-sky-400', bg: 'bg-sky-500/15 border-sky-500/30' },
+    'ext-16': { Icon: Code2, badge: 'Languages', color: 'text-blue-400', bg: 'bg-blue-500/15 border-blue-500/30' },
+    'ext-17': { Icon: Database, badge: 'Runtime', color: 'text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-500/30' },
+    'ext-18': { Icon: AlignLeft, badge: 'Languages', color: 'text-teal-400', bg: 'bg-teal-500/15 border-teal-500/30' },
+    'ext-19': { Icon: FileJson, badge: 'Languages', color: 'text-amber-400', bg: 'bg-amber-500/15 border-amber-500/30' },
+    'ext-20': { Icon: FileText, badge: 'Runtime', color: 'text-purple-400', bg: 'bg-purple-500/15 border-purple-500/30' }
+  };
+  return idMap[ext.id] || { Icon: Puzzle, badge: ext.category, color: 'text-sky-400', bg: 'bg-sky-500/15 border-sky-500/30' };
+}
 
 // ============================================================================
 // 4. EXPANDED EXTENSION MARKETPLACE (20 FUNCTIONAL EXTENSIONS + LANGUAGE PACKS)
@@ -1100,6 +1150,7 @@ function bundleWorkspaceFiles(files, activeFile) {
 }
 
 function buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark) {
+  const smartCspMeta = `<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.tailwindcss.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self';">`;
   const consoleBridge = `<script>
     (function(){
       var send = function(level, args){
@@ -1134,9 +1185,9 @@ function buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark) {
   if (isWebAsset) {
     const bundledHtml = bundleWorkspaceFiles(files, activeFile);
     if (/<head[^>]*>/i.test(bundledHtml)) {
-      return bundledHtml.replace(/<head[^>]*>/i, (m) => `${m}\n${consoleBridge}`);
+      return bundledHtml.replace(/<head[^>]*>/i, (m) => `${m}\n${smartCspMeta}\n${consoleBridge}`);
     }
-    return `${consoleBridge}\n${bundledHtml}`;
+    return `<!DOCTYPE html><html><head>${smartCspMeta}\n${consoleBridge}</head><body>${bundledHtml}</body></html>`;
   }
 
   if (activeFile.language === 'markdown' && enabledExtIds.includes('ext-20')) {
@@ -1150,7 +1201,7 @@ function buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark) {
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/^- (.*)$/gm, '<li>$1</li>')
       .replace(/\n/g, '<br/>');
-    return `<!DOCTYPE html><html><head>${consoleBridge}<style>
+    return `<!DOCTYPE html><html><head>${smartCspMeta}${consoleBridge}<style>
       body{font-family:system-ui,sans-serif;background:${isDark ? '#09090b' : '#ffffff'};color:${isDark ? '#fafafa' : '#09090b'};padding:24px;line-height:1.65;max-width:760px;margin:0 auto}
       h1,h2,h3{border-bottom:1px solid ${isDark ? '#27272a' : '#e4e4e7'};padding-bottom:6px}
       blockquote{border-left:3px solid #38bdf8;margin:12px 0;padding:4px 12px;color:#94a3b8;background:${isDark ? '#121216' : '#f4f4f5'}}
@@ -1176,7 +1227,7 @@ function buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark) {
             .join('')}</tr>`
       )
       .join('');
-    return `<!DOCTYPE html><html><head>${consoleBridge}<style>
+    return `<!DOCTYPE html><html><head>${smartCspMeta}${consoleBridge}<style>
       body{font-family:system-ui,sans-serif;background:#09090b;color:#fafafa;padding:20px}
       .badge{display:inline-block;padding:3px 8px;border-radius:6px;background:#0284c722;color:#38bdf8;border:1px solid #38bdf844;font-family:monospace;font-size:12px;margin-bottom:12px}
       table{width:100%;border-collapse:collapse;font-family:monospace;font-size:12px}
@@ -1190,9 +1241,10 @@ function buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark) {
 
   if ((activeFile.language === 'json' || activeFile.language === 'yaml') && enabledExtIds.includes('ext-19')) {
     const safeText = activeFile.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return `<!DOCTYPE html><html><head>${consoleBridge}<style>
+    return `<!DOCTYPE html><html><head>${smartCspMeta}${consoleBridge}<style>
       body{font-family:monospace;background:#09090b;color:#34d399;padding:20px;font-size:12px}
-      .hdr{color:#38bdf8;margin-bottom:10px;font-weight:bold}
+  return `<!DOCTYPE html><html><head>${smartCspMeta}${consoleBridge}</head><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0;text-align:center;padding:16px"><div><p style="color:#fafafa;font-weight:600;margin-bottom:6px">Live Preview Ready (${activeFile.name})</p><p style="font-size:12px">Supports HTML/CSS, Markdown (.md), SQL (.sql), and JSON/YAML files.</p></div></body></html>`;
+}
       pre{background:#121216;border:1px solid #27272a;padding:14px;border-radius:10px;overflow:auto}
     </style></head><body><div class="hdr">STRUCTURED ${activeFile.language.toUpperCase()} INSPECTOR</div><pre>${safeText}</pre></body></html>`;
   }
@@ -1300,7 +1352,13 @@ export default function App() {
 
   // Fullscreen Live Preview & Viewport Mode
   const [previewMaximized, setPreviewMaximized] = useState(false);
-  const [previewViewport, setPreviewViewport] = useState('full'); // 'full' | 'tablet' | 'mobile'
+  const [previewViewport, setPreviewViewport] = useState('full');
+  const [previewRotated, setPreviewRotated] = useState(false);
+
+  // Confirmation Dialog & Workspace File Reorder Drag State
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [dragIdx, setDragIdx] = useState(null);
+  const [dragOverIdx, setDragOverIdx] = useState(null);
 
   // Vertical Alignment & Editor UX State
   const [indentSize, setIndentSize] = useState(savedLayout?.indentSize ?? 2);
@@ -1500,6 +1558,28 @@ export default function App() {
     setBottomHeight(215);
     setPreviewMaximized(false);
     setPreviewViewport('full');
+    setPreviewRotated(false);
+  };
+
+  const moveWorkspaceFile = (fromIndex, toIndex) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= files.length || toIndex >= files.length) return;
+    setFiles((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const handleConfirmDialogAction = () => {
+    if (!confirmDialog) return;
+    if (confirmDialog.type === 'closeTab') {
+      closeTab(confirmDialog.fileId);
+    } else if (confirmDialog.type === 'deleteFile') {
+      closeTab(confirmDialog.fileId);
+      setFiles((p) => p.filter((x) => x.id !== confirmDialog.fileId));
+    }
+    setConfirmDialog(null);
   };
 
   const jumpEditorToLine = (lineNum) => {
@@ -2452,6 +2532,7 @@ export default function App() {
       }
       if (e.key === 'Escape') {
         setShowCmdPalette(false);
+        setConfirmDialog(null);
         setAcState((s) => ({ ...s, visible: false }));
       }
     };
@@ -2489,6 +2570,8 @@ export default function App() {
         .tok-string    { color: ${isDark ? '#34d399' : '#059669'}; }
         .tok-number    { color: ${isDark ? '#fbbf24' : '#d97706'}; }
         .tok-comment   { color: ${isDark ? '#71717a' : '#9ca3af'}; font-style: italic; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         ::-webkit-scrollbar { width: 5px; height: 5px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: ${isDark ? '#27272a' : '#d4d4d8'}; border-radius: 9999px; }
@@ -2716,20 +2799,46 @@ export default function App() {
                           {t.emptySubtitle}
                         </div>
                       ) : (
-                        files.map((f) => {
+                        files.map((f, idx) => {
                           const isSel = f.id === activeFileId;
+                          const isDragTarget = dragOverIdx === idx && dragIdx !== idx;
                           return (
                             <div
                               key={f.id}
+                              draggable
+                              onDragStart={() => setDragIdx(idx)}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                if (dragOverIdx !== idx) setDragOverIdx(idx);
+                              }}
+                              onDragLeave={() => setDragOverIdx(null)}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                if (dragIdx !== null && dragIdx !== idx) {
+                                  moveWorkspaceFile(dragIdx, idx);
+                                }
+                                setDragIdx(null);
+                                setDragOverIdx(null);
+                              }}
+                              onDragEnd={() => {
+                                setDragIdx(null);
+                                setDragOverIdx(null);
+                              }}
                               onClick={() => {
-                                if (!openTabIds.includes(f.id)) setOpenTabIds((p) => [...p, f.id]);
+                                setAcState((s) => (s.visible ? { ...s, visible: false } : s));
+                                setOpenTabIds((p) => (p.includes(f.id) ? p : [...p, f.id]));
                                 setActiveFileId(f.id);
                               }}
-                              className={`group flex items-center justify-between px-2.5 py-2 rounded-lg cursor-pointer transition-colors ${
-                                isSel ? `${ui.subtle} border ${ui.border} font-medium` : `${ui.hover}`
+                              className={`group flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                isDragTarget
+                                  ? 'border border-sky-400 bg-sky-500/15'
+                                  : isSel
+                                  ? `${ui.subtle} border ${ui.border} font-medium`
+                                  : `${ui.hover}`
                               }`}
                             >
-                              <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <GripVertical className={`w-3 h-3 ${ui.muted} opacity-50 group-hover:opacity-100 cursor-grab shrink-0`} />
                                 <FileCode2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                                 <div className="min-w-0">
                                   <div className="truncate font-mono-code text-[11px]">{f.name}</div>
@@ -2740,15 +2849,37 @@ export default function App() {
                                   )}
                                 </div>
                               </div>
-                              <div className="flex items-center gap-1">
-                                <span className={`text-[10px] font-mono-code ${ui.muted}`}>{LANGUAGES[f.language]?.ext}</span>
+                              <div className="flex items-center gap-0.5 shrink-0">
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    closeTab(f.id);
-                                    setFiles((p) => p.filter((x) => x.id !== f.id));
+                                    if (idx > 0) moveWorkspaceFile(idx, idx - 1);
                                   }}
-                                  className="opacity-0 group-hover:opacity-100 p-1 rounded hover:text-rose-400"
+                                  disabled={idx === 0}
+                                  title="Move Up"
+                                  className="opacity-0 group-hover:opacity-100 disabled:opacity-20 p-0.5 rounded hover:bg-zinc-500/20"
+                                >
+                                  <ChevronUp className="w-3 h-3" />
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (idx < files.length - 1) moveWorkspaceFile(idx, idx + 1);
+                                  }}
+                                  disabled={idx === files.length - 1}
+                                  title="Move Down"
+                                  className="opacity-0 group-hover:opacity-100 disabled:opacity-20 p-0.5 rounded hover:bg-zinc-500/20"
+                                >
+                                  <ChevronDown className="w-3 h-3" />
+                                </button>
+                                <span className={`text-[10px] font-mono-code ${ui.muted} px-1`}>{LANGUAGES[f.language]?.ext}</span>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setConfirmDialog({ type: 'deleteFile', fileId: f.id, fileName: f.name });
+                                  }}
+                                  title="Delete File"
+                                  className="opacity-70 group-hover:opacity-100 p-1 rounded hover:text-rose-400"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </button>
@@ -3055,26 +3186,40 @@ export default function App() {
                     <div className="space-y-1.5">
                       {extensions
                         .filter((e) => (extCategory === 'All' || e.category === extCategory) && e.name.toLowerCase().includes(extSearch.toLowerCase()))
-                        .map((ext) => (
-                          <div key={ext.id} className={`p-2.5 rounded-lg border ${ui.border} ${ui.subtle} space-y-1`}>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-medium text-[11px] leading-tight">{ext.name}</span>
-                              <button
-                                onClick={() => setExtensions((p) => p.map((x) => (x.id === ext.id ? { ...x, enabled: !x.enabled } : x)))}
-                                className={`px-2 py-0.5 rounded text-[10px] font-mono-code border shrink-0 ${
-                                  ext.enabled
-                                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                    : `${ui.border} ${ui.muted}`
-                                }`}
-                              >
-                                {ext.enabled ? 'ON' : 'OFF'}
-                              </button>
+                        .map((ext) => {
+                          const vis = getExtensionVisual(ext);
+                          const ExtIcon = vis.Icon;
+                          return (
+                            <div key={ext.id} className={`p-2.5 rounded-lg border ${ui.border} ${ui.subtle} space-y-1.5`}>
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <div className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${vis.bg}`}>
+                                    <ExtIcon className={`w-3.5 h-3.5 ${vis.color}`} />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="font-medium text-[11px] leading-tight truncate">{ext.name}</div>
+                                    <span className={`inline-block mt-1 px-1.5 py-0.2 rounded border text-[9px] font-mono-code ${vis.bg} ${vis.color}`}>
+                                      {vis.badge}
+                                    </span>
+                                  </div>
+                                </div>
+                                <button
+                                  onClick={() => setExtensions((p) => p.map((x) => (x.id === ext.id ? { ...x, enabled: !x.enabled } : x)))}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-mono-code border shrink-0 ${
+                                    ext.enabled
+                                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                      : `${ui.border} ${ui.muted}`
+                                  }`}
+                                >
+                                  {ext.enabled ? 'ON' : 'OFF'}
+                                </button>
+                              </div>
+                              <p className={`text-[10px] leading-snug ${ui.muted}`}>
+                                {lang === 'th' ? ext.descTh : ext.descEn}
+                              </p>
                             </div>
-                            <p className={`text-[10px] leading-snug ${ui.muted}`}>
-                              {lang === 'th' ? ext.descTh : ext.descEn}
-                            </p>
-                          </div>
-                        ))}
+                          );
+                        })}
                     </div>
                   </div>
                 )}
@@ -3089,8 +3234,8 @@ export default function App() {
         {/* PANE 2: CENTER 26-LANGUAGE EDITOR + FULLSCREEN LIVE PREVIEW        */}
         {/* ------------------------------------------------------------------ */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-          <div className={`h-9 border-b ${ui.border} ${ui.panel} flex items-center justify-between px-1.5 overflow-x-auto shrink-0`}>
-            <div className="flex items-center gap-1 min-w-0">
+          <div className={`h-9 border-b ${ui.border} ${ui.panel} flex items-center justify-between gap-1.5 px-1.5 overflow-hidden shrink-0`}>
+            <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar pr-1">
               {openTabIds.map((tid) => {
                 const f = files.find((item) => item.id === tid);
                 if (!f) return null;
@@ -3099,35 +3244,42 @@ export default function App() {
                   <div
                     key={f.id}
                     onClick={() => setActiveFileId(f.id)}
-                    className={`flex items-center gap-2 px-2.5 py-1 rounded-md text-xs cursor-pointer border shrink-0 ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs cursor-pointer border shrink-0 whitespace-nowrap ${
                       active ? `${ui.subtle} ${ui.border} font-medium` : `border-transparent ${ui.muted} ${ui.hover}`
                     }`}
                   >
                     <span className="font-mono-code text-[11px]">{f.name}</span>
-                    <button onClick={(e) => closeTab(f.id, e)} className="p-0.5 rounded hover:bg-zinc-500/20">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDialog({ type: 'closeTab', fileId: f.id, fileName: f.name });
+                      }}
+                      className="p-0.5 rounded hover:bg-zinc-500/20"
+                      title="Close Tab"
+                    >
                       <X className="w-3 h-3" />
                     </button>
                   </div>
                 );
               })}
-              <button onClick={() => setShowNewFileModal(true)} className={`p-1.5 rounded-md ${ui.muted} ${ui.hover}`}>
+              <button onClick={() => setShowNewFileModal(true)} className={`p-1.5 rounded-md shrink-0 ${ui.muted} ${ui.hover}`}>
                 <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
 
             {activeFile && (
-              <div className="flex items-center gap-1.5 pr-1 shrink-0">
+              <div className={`flex items-center gap-1 pl-1.5 border-l ${ui.border} shrink-0 whitespace-nowrap`}>
                 <button
                   onClick={() => setIndentSize((s) => (s === 2 ? 4 : 2))}
                   title="Vertical Indent Width (2 or 4 spaces)"
-                  className={`px-2 py-0.5 rounded border ${ui.ghostBtn} text-[10px] font-mono-code`}
+                  className={`px-1.5 py-0.5 rounded border ${ui.ghostBtn} text-[10px] font-mono-code shrink-0`}
                 >
                   {indentSize}sp
                 </button>
                 <button
                   onClick={() => updateActiveFileContent(formatVerticalIndentation(activeFile.content, activeFile.language, indentSize))}
                   title={t.alignVertical}
-                  className={`flex items-center gap-1 px-2 py-0.5 rounded border ${ui.ghostBtn} text-[10px] font-medium`}
+                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded border ${ui.ghostBtn} text-[10px] font-medium shrink-0`}
                 >
                   <AlignLeft className="w-3 h-3 text-sky-400" />
                   <span className="hidden sm:inline">{t.alignVertical}</span>
@@ -3135,12 +3287,12 @@ export default function App() {
                 <button
                   onClick={() => setShowFindReplace((v) => !v)}
                   title={t.findReplace}
-                  className={`p-1 rounded border ${showFindReplace ? 'border-sky-500 text-sky-400' : ui.ghostBtn}`}
+                  className={`p-1 rounded border shrink-0 ${showFindReplace ? 'border-sky-500 text-sky-400' : ui.ghostBtn}`}
                 >
                   <Replace className="w-3 h-3" />
                 </button>
-                <span className={`text-[10px] font-mono-code ${ui.muted} hidden md:inline`}>
-                  Ln {cursorLine} • Col {activeIndentCol} • {LANGUAGES[activeFile.language]?.name}
+                <span className={`text-[10px] font-mono-code ${ui.muted} hidden md:inline shrink-0 pl-0.5`}>
+                  Ln {cursorLine}:{activeIndentCol} • {LANGUAGES[activeFile.language]?.name}
                 </span>
               </div>
             )}
@@ -3422,35 +3574,56 @@ export default function App() {
                   Clear
                 </button>
               ) : (
-                <div className="flex items-center gap-1 shrink-0">
-                  {[
-                    { id: 'full', icon: Monitor, label: 'Full' },
-                    { id: 'tablet', icon: Tablet, label: '768px' },
-                    { id: 'mobile', icon: Smartphone, label: '375px' }
-                  ].map((vp) => {
-                    const VpIcon = vp.icon;
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {(() => {
+                    const activeVp = DEVICE_VIEWPORTS.find((d) => d.id === previewViewport) || DEVICE_VIEWPORTS[0];
+                    const effW = activeVp.width ? (previewRotated ? activeVp.height : activeVp.width) : null;
+                    const effH = activeVp.height ? (previewRotated ? activeVp.width : activeVp.height) : null;
                     return (
-                      <button
-                        key={vp.id}
-                        onClick={() => setPreviewViewport(vp.id)}
-                        className={`px-2 py-0.5 rounded border text-[10px] font-mono-code flex items-center gap-1 ${
-                          previewViewport === vp.id ? 'border-sky-500 bg-sky-500/15 text-sky-400' : `${ui.border} ${ui.muted}`
-                        }`}
-                      >
-                        <VpIcon className="w-3 h-3" />
-                        <span className="hidden sm:inline">{vp.label}</span>
-                      </button>
+                      <>
+                        <select
+                          value={previewViewport}
+                          onChange={(e) => {
+                            setPreviewViewport(e.target.value);
+                            if (e.target.value === 'full') setPreviewRotated(false);
+                          }}
+                          className={`px-2 py-0.5 rounded border text-[11px] font-mono-code ${ui.input}`}
+                        >
+                          {DEVICE_VIEWPORTS.map((vp) => (
+                            <option key={vp.id} value={vp.id}>
+                              {vp.label}
+                            </option>
+                          ))}
+                        </select>
+
+                        {effW && effH && (
+                          <>
+                            <span className={`hidden md:inline font-mono-code text-[10px] px-1.5 py-0.5 rounded border ${ui.border} ${ui.subtle} text-sky-400`}>
+                              {effW}×{effH}
+                            </span>
+                            <button
+                              onClick={() => setPreviewRotated((r) => !r)}
+                              title={t.rotateViewport}
+                              className={`p-1 rounded border text-[10px] flex items-center gap-1 ${
+                                previewRotated ? 'border-sky-500 bg-sky-500/15 text-sky-400' : ui.ghostBtn
+                              }`}
+                            >
+                              <RotateCw className="w-3 h-3" />
+                            </button>
+                          </>
+                        )}
+                      </>
                     );
-                  })}
+                  })()}
 
                   <button
                     onClick={() => setPreviewMaximized((v) => !v)}
-                    className={`ml-1 px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 ${
+                    className={`px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 ${
                       previewMaximized ? 'bg-sky-400 text-black border-sky-400' : ui.ghostBtn
                     }`}
                   >
                     {previewMaximized ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3 text-sky-400" />}
-                    <span>{previewMaximized ? t.restorePreview : t.maximizePreview}</span>
+                    <span className="hidden sm:inline">{previewMaximized ? t.restorePreview : t.maximizePreview}</span>
                   </button>
                 </div>
               )}
@@ -3521,18 +3694,29 @@ export default function App() {
                 </form>
               </div>
             ) : (
-              <div className={`flex-1 flex justify-center overflow-auto ${previewViewport !== 'full' ? (isDark ? 'bg-[#050507] p-3' : 'bg-[#e4e4e7] p-3') : 'bg-white'}`}>
-                <iframe
-                  title="Opaque Origin Live Preview"
-                  sandbox="allow-scripts"
-                  style={{
-                    width: previewViewport === 'mobile' ? '375px' : previewViewport === 'tablet' ? '768px' : '100%',
-                    maxWidth: '100%'
-                  }}
-                  srcDoc={buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark)}
-                  className={`h-full border-0 bg-white ${previewViewport !== 'full' ? 'rounded-xl shadow-2xl border border-zinc-700' : ''}`}
-                />
-              </div>
+              (() => {
+                const activeVp = DEVICE_VIEWPORTS.find((d) => d.id === previewViewport) || DEVICE_VIEWPORTS[0];
+                const effW = activeVp.width ? (previewRotated ? activeVp.height : activeVp.width) : null;
+                const effH = activeVp.height ? (previewRotated ? activeVp.width : activeVp.height) : null;
+                const isCustomDevice = effW !== null && effH !== null;
+                return (
+                  <div className={`flex-1 flex items-start justify-center overflow-auto ${isCustomDevice ? (isDark ? 'bg-[#050507] p-4' : 'bg-[#e4e4e7] p-4') : 'bg-white'}`}>
+                    <iframe
+                      title="Opaque Origin Live Preview"
+                      sandbox="allow-scripts"
+                      style={
+                        isCustomDevice
+                          ? { width: `${effW}px`, height: `${effH}px`, maxWidth: '100%' }
+                          : { width: '100%', height: '100%' }
+                      }
+                      srcDoc={buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark)}
+                      className={`border-0 bg-white shrink-0 transition-all duration-200 ${
+                        isCustomDevice ? 'rounded-2xl shadow-2xl border-2 border-zinc-700' : ''
+                      }`}
+                    />
+                  </div>
+                );
+              })()
             )}
           </section>
         </main>
@@ -4377,6 +4561,53 @@ export default function App() {
                     <ChevronRight className={`w-3.5 h-3.5 ${ui.muted}`} />
                   </button>
                 ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7. Close Tab / Delete File Confirmation Modal */}
+      {confirmDialog && (
+        <div
+          onClick={() => setConfirmDialog(null)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-sm rounded-xl border ${ui.border} ${ui.panel} p-4 space-y-3.5 shadow-2xl`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-rose-400">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <h3 className="font-semibold text-sm">
+                  {confirmDialog.type === 'deleteFile' ? t.confirmDeleteTitle : t.confirmCloseTitle}
+                </h3>
+              </div>
+              <button onClick={() => setConfirmDialog(null)} className="p-1 rounded hover:bg-zinc-500/20">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className={`text-xs leading-relaxed ${ui.muted}`}>
+              {(confirmDialog.type === 'deleteFile' ? t.confirmDeleteMsg : t.confirmCloseMsg).replace(
+                '{name}',
+                confirmDialog.fileName
+              )}
+            </p>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                onClick={() => setConfirmDialog(null)}
+                className={`px-3 py-1.5 rounded-lg border text-xs ${ui.ghostBtn}`}
+              >
+                {t.cancel}
+              </button>
+              <button
+                onClick={handleConfirmDialogAction}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-rose-500 text-white hover:bg-rose-600 transition-colors"
+              >
+                {t.confirmBtn}
+              </button>
             </div>
           </div>
         </div>
