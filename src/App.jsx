@@ -287,6 +287,12 @@ const LANGUAGES = {
     builtins: ['document.querySelector', 'textContent', 'addEventListener', 'flex', 'grid'],
     template: `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <style>\n    body { font-family: system-ui, sans-serif; background: #09090b; color: #fafafa; display: grid; place-items: center; height: 100vh; margin: 0; }\n    .card { border: 1px solid #27272a; padding: 20px; border-radius: 12px; background: #121216; text-align: center; }\n    .pill { color: #34d399; font-family: monospace; font-size: 12px; }\n  </style>\n</head>\n<body>\n  <div class="card">\n    <div class="pill">OPAQUE ORIGIN SANDBOX (allow-scripts ONLY)</div>\n    <h3>Zero-Trust Telemetry Preview</h3>\n    <p>Isolated from parent IndexedDB & OAuth tokens.</p>\n  </div>\n</body>\n</html>\n`
   },
+  css: {
+    id: 'css', category: 'web', name: 'CSS', ext: '.css',
+    keywords: ['body', 'html', 'div', 'span', 'button', 'input', 'display', 'grid', 'flex', 'color', 'background', 'border', 'padding', 'margin', 'font-family', '@media', '@keyframes'],
+    builtins: ['rgb', 'rgba', 'var', 'calc', 'clamp', 'linear-gradient', 'place-items', 'border-radius'],
+    template: `body {\n  font-family: system-ui, sans-serif;\n  background: #09090b;\n  color: #fafafa;\n  margin: 0;\n  padding: 24px;\n}\n`
+  },
   php: {
     id: 'php', category: 'web', name: 'PHP', ext: '.php',
     keywords: ['<?php', 'function', 'class', 'public', 'private', 'return', 'if', 'elseif', 'else', 'foreach', 'for', 'while', 'echo', 'use', 'namespace', 'true', 'false', 'null'],
@@ -1008,7 +1014,7 @@ function formatVerticalIndentation(code, langId, indentSize = 2) {
   const lines = code.split('\n');
   const unit = ' '.repeat(indentSize);
 
-  const braceLangs = ['cpp', 'c', 'rust', 'go', 'zig', 'typescript', 'javascript', 'php', 'dart', 'java', 'csharp', 'kotlin', 'swift', 'solidity', 'json'];
+  const braceLangs = ['cpp', 'c', 'rust', 'go', 'zig', 'typescript', 'javascript', 'css', 'php', 'dart', 'java', 'csharp', 'kotlin', 'swift', 'solidity', 'json'];
   if (braceLangs.includes(langId)) {
     let depth = 0;
     return lines
@@ -1038,7 +1044,62 @@ function formatVerticalIndentation(code, langId, indentSize = 2) {
     .join('\n');
 }
 
-function buildLivePreviewSrcDoc(activeFile, enabledExtIds, isDark) {
+function escapeRegExp(string) {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * รวมไฟล์ HTML, CSS และ JS จากทุกแท็บใน Workspace เข้าด้วยกัน
+ * รองรับทั้งการเขียน <link href="..."> / <script src="..."> และการแทรกอัตโนมัติ
+ */
+function bundleWorkspaceFiles(files, activeFile) {
+  const list = Array.isArray(files) ? files : [];
+  const mainHtmlFile =
+    activeFile && (activeFile.language === 'html' || activeFile.name.endsWith('.html'))
+      ? activeFile
+      : list.find((f) => f.language === 'html' || f.name.endsWith('.html'));
+
+  let htmlCode = mainHtmlFile
+    ? mainHtmlFile.content
+    : '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body></body></html>';
+
+  list.forEach((file) => {
+    if (mainHtmlFile && file.id === mainHtmlFile.id) return;
+
+    // 1. รวมไฟล์ CSS (.css)
+    if (file.language === 'css' || file.name.endsWith('.css')) {
+      const linkRegex = new RegExp(`<link[^>]*href=["'](?:\\.\\/)?${escapeRegExp(file.name)}["'][^>]*>`, 'gi');
+      if (linkRegex.test(htmlCode)) {
+        htmlCode = htmlCode.replace(linkRegex, `<style>\n/* Source: ${file.name} */\n${file.content}\n</style>`);
+      } else {
+        const styleTag = `<style>\n/* Auto-injected: ${file.name} */\n${file.content}\n</style>\n`;
+        htmlCode = htmlCode.includes('</head>')
+          ? htmlCode.replace('</head>', `${styleTag}</head>`)
+          : styleTag + htmlCode;
+      }
+    }
+
+    // 2. รวมไฟล์ JavaScript (.js)
+    if (file.language === 'javascript' || file.name.endsWith('.js')) {
+      const scriptRegex = new RegExp(
+        `<script[^>]*src=["'](?:\\.\\/)?${escapeRegExp(file.name)}["'][^>]*>\\s*<\\/script>`,
+        'gi'
+      );
+      if (scriptRegex.test(htmlCode)) {
+        htmlCode = htmlCode.replace(scriptRegex, `<script>\n/* Source: ${file.name} */\n${file.content}\n<\/script>`);
+      } else {
+        const scriptTag = `\n<script>\n/* Auto-injected: ${file.name} */\n${file.content}\n<\/script>\n`;
+        htmlCode = htmlCode.includes('</body>')
+          ? htmlCode.replace('</body>', `${scriptTag}</body>`)
+          : htmlCode + scriptTag;
+      }
+    }
+  });
+
+  return htmlCode;
+}
+
+function buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark) {
   const consoleBridge = `<script>
     (function(){
       var send = function(level, args){
@@ -1061,14 +1122,21 @@ function buildLivePreviewSrcDoc(activeFile, enabledExtIds, isDark) {
   </script>`;
 
   if (!activeFile) {
-    return `<!DOCTYPE html><html><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0"><p>Open an HTML, Markdown, SQL, or JSON file to preview live.</p></body></html>`;
+    return `<!DOCTYPE html><html><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0"><p>Open an HTML, CSS, JS, Markdown, SQL, or JSON file to preview live.</p></body></html>`;
   }
 
-  if (activeFile.language === 'html') {
-    if (/<head[^>]*>/i.test(activeFile.content)) {
-      return activeFile.content.replace(/<head[^>]*>/i, (m) => `${m}\n${consoleBridge}`);
+  const hasHtmlInWorkspace = Array.isArray(files) && files.some((f) => f.language === 'html' || f.name.endsWith('.html'));
+  const isWebAsset =
+    activeFile.language === 'html' ||
+    activeFile.language === 'css' ||
+    (activeFile.language === 'javascript' && (hasHtmlInWorkspace || /\b(document|window)\./.test(activeFile.content)));
+
+  if (isWebAsset) {
+    const bundledHtml = bundleWorkspaceFiles(files, activeFile);
+    if (/<head[^>]*>/i.test(bundledHtml)) {
+      return bundledHtml.replace(/<head[^>]*>/i, (m) => `${m}\n${consoleBridge}`);
     }
-    return `${consoleBridge}\n${activeFile.content}`;
+    return `${consoleBridge}\n${bundledHtml}`;
   }
 
   if (activeFile.language === 'markdown' && enabledExtIds.includes('ext-20')) {
@@ -2129,15 +2197,28 @@ export default function App() {
       return;
     }
 
-    const isPreviewable =
+    const hasHtmlInWorkspace = files.some((f) => f.language === 'html' || f.name.endsWith('.html'));
+    const isWebBundle =
       activeFile.language === 'html' ||
+      activeFile.language === 'css' ||
+      (activeFile.language === 'javascript' && (hasHtmlInWorkspace || /\b(document|window)\./.test(activeFile.content)));
+
+    const isPreviewable =
+      isWebBundle ||
       (activeFile.language === 'markdown' && enabledExtIds.includes('ext-20')) ||
       (activeFile.language === 'sql' && enabledExtIds.includes('ext-17')) ||
       ((activeFile.language === 'json' || activeFile.language === 'yaml') && enabledExtIds.includes('ext-19'));
 
     if (isPreviewable) {
       setBottomTab('preview');
-      appendTermTo(targetTermId, 'info', `[Sandbox] Rendered ${activeFile.name} in opaque-origin Live Preview`);
+      const webCount = files.filter((f) => ['html', 'css', 'javascript'].includes(f.language)).length;
+      appendTermTo(
+        targetTermId,
+        'info',
+        isWebBundle
+          ? `[Bundler] Merged ${webCount} web file(s) (HTML/CSS/JS) into Live Preview`
+          : `[Sandbox] Rendered ${activeFile.name} in opaque-origin Live Preview`
+      );
       return;
     }
 
@@ -3448,7 +3529,7 @@ export default function App() {
                     width: previewViewport === 'mobile' ? '375px' : previewViewport === 'tablet' ? '768px' : '100%',
                     maxWidth: '100%'
                   }}
-                  srcDoc={buildLivePreviewSrcDoc(activeFile, enabledExtIds, isDark)}
+                  srcDoc={buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark)}
                   className={`h-full border-0 bg-white ${previewViewport !== 'full' ? 'rounded-xl shadow-2xl border border-zinc-700' : ''}`}
                 />
               </div>
