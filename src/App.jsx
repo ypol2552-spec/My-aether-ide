@@ -1170,7 +1170,7 @@ function buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark) {
       console.error = function(){ send('error', arguments); oErr && oErr.apply(console, arguments); };
       window.onerror = function(msg, url, line){ send('error', ['Preview Error (Ln ' + line + '): ' + msg]); };
     })();
-  </script>`;
+  <\/script>`;
 
   if (!activeFile) {
     return `<!DOCTYPE html><html><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0"><p>Open an HTML, CSS, JS, Markdown, SQL, or JSON file to preview live.</p></body></html>`;
@@ -1243,13 +1243,12 @@ function buildLivePreviewSrcDoc(files, activeFile, enabledExtIds, isDark) {
     const safeText = activeFile.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return `<!DOCTYPE html><html><head>${smartCspMeta}${consoleBridge}<style>
       body{font-family:monospace;background:#09090b;color:#34d399;padding:20px;font-size:12px}
-  return `<!DOCTYPE html><html><head>${smartCspMeta}${consoleBridge}</head><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0;text-align:center;padding:16px"><div><p style="color:#fafafa;font-weight:600;margin-bottom:6px">Live Preview Ready (${activeFile.name})</p><p style="font-size:12px">Supports HTML/CSS, Markdown (.md), SQL (.sql), and JSON/YAML files.</p></div></body></html>`;
-}
+      .hdr{color:#38bdf8;font-weight:bold;margin-bottom:10px}
       pre{background:#121216;border:1px solid #27272a;padding:14px;border-radius:10px;overflow:auto}
     </style></head><body><div class="hdr">STRUCTURED ${activeFile.language.toUpperCase()} INSPECTOR</div><pre>${safeText}</pre></body></html>`;
   }
 
-  return `<!DOCTYPE html><html><head>${consoleBridge}</head><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0;text-align:center;padding:16px"><div><p style="color:#fafafa;font-weight:600;margin-bottom:6px">Live Preview Ready (${activeFile.name})</p><p style="font-size:12px">Supports HTML/CSS, Markdown (.md), SQL (.sql), and JSON/YAML files.</p></div></body></html>`;
+  return `<!DOCTYPE html><html><head>${smartCspMeta}${consoleBridge}</head><body style="font-family:system-ui,sans-serif;background:#09090b;color:#a1a1aa;display:grid;place-items:center;height:100vh;margin:0;text-align:center;padding:16px"><div><p style="color:#fafafa;font-weight:600;margin-bottom:6px">Live Preview Ready (${activeFile.name})</p><p style="font-size:12px">Supports HTML/CSS, Markdown (.md), SQL (.sql), and JSON/YAML files.</p></div></body></html>`;
 }
 
 // ============================================================================
